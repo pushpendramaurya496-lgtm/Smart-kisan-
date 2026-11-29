@@ -185,8 +185,7 @@ export const AuthApiService = {
 
     const candidateUrls = [
       `${AUTH_API_BASE_URL}/login-pin`,
-      `http://10.177.234.26:5000/api/v1/auth/login-pin`,
-      `http://192.168.29.166:5000/api/v1/auth/login-pin`,
+      `https://smart-kisan-66tu.onrender.com/api/v1/auth/login-pin`,
     ];
 
     let lastError = null;

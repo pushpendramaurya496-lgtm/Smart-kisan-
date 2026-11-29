@@ -4,8 +4,9 @@
     "slug": "chakki-smart-ai",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/icons/wheat_logo.png",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
+    "newArchEnabled": false,
     "androidStatusBar": {
       "barStyle": "dark-content",
       "backgroundColor": "#00000000",
@@ -17,11 +18,26 @@
     },
     "android": {
       "package": "com.kisan.chakkismartai",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icons/splash_wheat_gear_logo.png",
+        "backgroundColor": "#1E5E3A"
+      },
       "permissions": [
         "RECORD_AUDIO",
         "MODIFY_AUDIO_SETTINGS",
-        "VIBRATE"
+        "VIBRATE",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "READ_MEDIA_IMAGES"
       ]
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "0a2eb7d6-eb02-4400-903b-e52aa8eb7e97"
+      }
+    },
+    "plugins": [
+      "expo-status-bar"
+    ]
   }
 }
