@@ -52,16 +52,17 @@ export const ProfileScreen = ({ navigation }) => {
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
+  const [imgLoadError, setImgLoadError] = useState(false);
 
   // Profile data from context or reference defaults
   const [ownerName, setOwnerName] = useState(
-    currentUser?.profile?.ownerName || 'Pushpendra Maurya'
+    currentUser?.profile?.ownerName || 'चक्की मालिक'
   );
   const [chakkiName, setChakkiName] = useState(
-    currentUser?.profile?.chakkiName || 'श्री गणेश फ्लोर मिल'
+    currentUser?.profile?.chakkiName || 'मेरी चक्की'
   );
   const [village, setVillage] = useState(
-    currentUser?.profile?.village || 'चाकसू, जयपुर'
+    currentUser?.profile?.village || ''
   );
   const [profileImage, setProfileImage] = useState(
     currentUser?.profile?.profileImage || null
@@ -71,28 +72,59 @@ export const ProfileScreen = ({ navigation }) => {
   );
 
   useEffect(() => {
+    let isMounted = true;
     (async () => {
       try {
         const savedPhone = await AsyncStorage.getItem('@chakki_login_phone');
+        const savedPhoto = await AsyncStorage.getItem('@chakki_profile_photo');
         const session = await AuthApiService.getAuthSession();
         const p = currentUser?.phone || session?.user?.phone || savedPhone || '';
-        if (p && p !== activePhone) {
+        if (p && isMounted) {
           setActivePhone(p);
         }
-        if (currentUser?.profile?.ownerName && currentUser.profile.ownerName !== ownerName) {
-          setOwnerName(currentUser.profile.ownerName);
+
+        const profile = currentUser?.profile || session?.user?.profile;
+        if (profile?.ownerName && isMounted) {
+          setOwnerName(profile.ownerName);
         }
-        if (currentUser?.profile?.chakkiName && currentUser.profile.chakkiName !== chakkiName) {
-          setChakkiName(currentUser.profile.chakkiName);
+        if (profile?.chakkiName && isMounted) {
+          setChakkiName(profile.chakkiName);
         }
-        if (currentUser?.profile?.village && currentUser.profile.village !== village) {
-          setVillage(currentUser.profile.village);
+        if (profile?.village !== undefined && isMounted) {
+          setVillage(profile.village);
+        }
+
+        const initialImg = profile?.profileImage || savedPhoto || null;
+        if (initialImg && isMounted) {
+          setProfileImage(initialImg);
+          setImgLoadError(false);
+        }
+
+        // Live fetch fresh profile from backend
+        if (session?.token) {
+          try {
+            const liveUser = await AuthApiService.getMe(session.token);
+            if (liveUser?.profile && isMounted) {
+              if (liveUser.profile.ownerName) setOwnerName(liveUser.profile.ownerName);
+              if (liveUser.profile.chakkiName) setChakkiName(liveUser.profile.chakkiName);
+              if (liveUser.profile.village !== undefined) setVillage(liveUser.profile.village);
+              if (liveUser.profile.profileImage) {
+                setProfileImage(liveUser.profile.profileImage);
+                setImgLoadError(false);
+                await AsyncStorage.setItem('@chakki_profile_photo', liveUser.profile.profileImage);
+              }
+              if (syncLoggedInUser) {
+                await syncLoggedInUser(liveUser, session.token, p);
+              }
+            }
+          } catch (apiErr) {}
         }
       } catch (e) {}
     })();
+    return () => { isMounted = false; };
   }, [currentUser]);
 
-  const displayPhone = activePhone || currentUser?.phone || '9569735570';
+  const displayPhone = activePhone || currentUser?.phone || '';
 
   // Rates
   const [wheatRate, setWheatRate] = useState(
@@ -119,13 +151,19 @@ export const ProfileScreen = ({ navigation }) => {
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.8,
+        quality: 0.6,
+        base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const newUri = result.assets[0].uri;
-        setProfileImage(newUri);
-        await savePhotoDirectly(newUri);
+        const asset = result.assets[0];
+        const permanentUri = asset.base64
+          ? `data:image/jpeg;base64,${asset.base64}`
+          : asset.uri;
+
+        setProfileImage(permanentUri);
+        setImgLoadError(false);
+        await savePhotoDirectly(permanentUri, asset.uri);
       }
     } catch (err) {
       console.warn('Gallery pick error:', err);
@@ -145,13 +183,19 @@ export const ProfileScreen = ({ navigation }) => {
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.8,
+        quality: 0.6,
+        base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const newUri = result.assets[0].uri;
-        setProfileImage(newUri);
-        await savePhotoDirectly(newUri);
+        const asset = result.assets[0];
+        const permanentUri = asset.base64
+          ? `data:image/jpeg;base64,${asset.base64}`
+          : asset.uri;
+
+        setProfileImage(permanentUri);
+        setImgLoadError(false);
+        await savePhotoDirectly(permanentUri, asset.uri);
       }
     } catch (err) {
       console.warn('Camera photo error:', err);
@@ -162,25 +206,18 @@ export const ProfileScreen = ({ navigation }) => {
   const handleSelectPreset = async (presetUri) => {
     setPhotoModalVisible(false);
     setProfileImage(presetUri);
+    setImgLoadError(false);
     await savePhotoDirectly(presetUri);
   };
 
-  const savePhotoDirectly = async (uri) => {
+  const savePhotoDirectly = async (permanentUri, rawFileUri = null) => {
     try {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (e) {}
 
-    let finalUri = uri;
-    // Upload local file to Cloudinary if it's a freshly picked photo
-    if (uri && (uri.startsWith('file:') || uri.startsWith('content:'))) {
-      try {
-        const uploadRes = await CloudinaryService.uploadImage(uri, { folder: 'profiles' });
-        if (uploadRes.success && uploadRes.url) {
-          finalUri = uploadRes.url;
-        }
-      } catch (uploadErr) {
-        console.warn('Cloudinary upload warning:', uploadErr.message);
-      }
+    // 1. Immediately persist permanent Base64 or URI in local storage
+    if (permanentUri) {
+      await AsyncStorage.setItem('@chakki_profile_photo', permanentUri);
     }
 
     await updateUserProfile({
@@ -188,30 +225,57 @@ export const ProfileScreen = ({ navigation }) => {
         ownerName,
         chakkiName,
         village,
-        profileImage: finalUri,
+        profileImage: permanentUri,
       },
     });
 
-    setSuccessMsg('फोटो सफलतापूर्वक बदल गई!');
+    setSuccessMsg('फोटो सुरक्षित हो गई!');
     setTimeout(() => setSuccessMsg(''), 2500);
+
+    // 2. Background Cloudinary upload to get global CDN URL
+    if (permanentUri && (permanentUri.startsWith('data:image') || permanentUri.startsWith('file:') || permanentUri.startsWith('content:'))) {
+      (async () => {
+        try {
+          const uploadTarget = permanentUri.startsWith('data:image') ? permanentUri : (rawFileUri || permanentUri);
+          const uploadRes = await CloudinaryService.uploadImage(uploadTarget, { folder: 'profiles' });
+          if (uploadRes.success && uploadRes.url) {
+            await AsyncStorage.setItem('@chakki_profile_photo', uploadRes.url);
+            await updateUserProfile({
+              profile: {
+                ownerName,
+                chakkiName,
+                village,
+                profileImage: uploadRes.url,
+              },
+            });
+            setProfileImage(uploadRes.url);
+            setImgLoadError(false);
+          }
+        } catch (uploadErr) {
+          console.warn('Background Cloudinary upload notice:', uploadErr.message);
+        }
+      })();
+    }
   };
 
   // 4. Save Profile Changes
   const handleSaveProfile = async () => {
     setLoading(true);
     try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     } catch (e) {}
 
     const cleanPhone = (activePhone || currentUser?.phone || '').trim().replace(/\D/g, '');
+    const savedPhoto = (await AsyncStorage.getItem('@chakki_profile_photo')) || '';
+    const finalPhoto = profileImage || savedPhoto || currentUser?.profile?.profileImage || '';
 
     await updateUserProfile({
       phone: cleanPhone,
       profile: {
-        ownerName: ownerName.trim() || 'Pushpendra Maurya',
-        chakkiName: chakkiName.trim() || 'श्री गणेश फ्लोर मिल',
-        village: village.trim() || 'चाकसू, जयपुर',
-        profileImage,
+        ownerName: ownerName.trim() || 'चक्की मालिक',
+        chakkiName: chakkiName.trim() || 'मेरी चक्की',
+        village: village.trim(),
+        profileImage: finalPhoto,
       },
       defaultRates: {
         wheatPisaiPerKg: parseFloat(wheatRate) || 3,
@@ -230,7 +294,7 @@ export const ProfileScreen = ({ navigation }) => {
     setIsEditingModal(false);
     setSuccessMsg('प्रोफाइल विवरण अपडेट हो गया!');
     try {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (e) {}
     setTimeout(() => setSuccessMsg(''), 3000);
   };
@@ -315,7 +379,12 @@ export const ProfileScreen = ({ navigation }) => {
           <View style={styles.avatarWrapper}>
             <View style={styles.goldBorderCircle}>
               <Image
-                source={profileImage ? { uri: profileImage } : farmerProfileImg}
+                source={
+                  !imgLoadError && profileImage
+                    ? { uri: profileImage }
+                    : farmerProfileImg
+                }
+                onError={() => setImgLoadError(true)}
                 style={styles.avatarImage}
                 resizeMode="cover"
               />

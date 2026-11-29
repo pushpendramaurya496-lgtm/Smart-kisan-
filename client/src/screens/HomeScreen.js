@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useEffect, useState, useCallback } from 'react';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { TopHeader } from '../components/TopHeader';
@@ -14,6 +14,17 @@ import { useChakki } from '../context/ChakkiContext';
 export const HomeScreen = ({ navigation }) => {
   const { stats, refreshStats, t } = useChakki();
   const insets = useSafeAreaInsets();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      if (refreshStats) {
+        await refreshStats();
+      }
+    } catch (e) {}
+    setRefreshing(false);
+  }, [refreshStats]);
 
   useEffect(() => {
     if (refreshStats) {
@@ -60,6 +71,14 @@ export const HomeScreen = ({ navigation }) => {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={['#1E5E3A']}
+              tintColor="#1E5E3A"
+            />
+          }
         >
           {/* 2. Chakki Smart AI Card with Wheat Medallion & Crown Premium badge */}
           <ChakkiHeaderCard
@@ -115,10 +134,7 @@ export const HomeScreen = ({ navigation }) => {
           />
 
           {/* 6. Promotional Banner: 16:9 Auto-scrolling Dual Promotional Banner */}
-          <ChakkiPromoBanner
-            onPressRate={() => navigation.navigate('Settings')}
-            onPressDelivery={() => navigation.navigate('PickupDelivery')}
-          />
+          <ChakkiPromoBanner />
 
           {/* 7. Business Category Cards: Flour, Oil, Spices, Stock (2x2 Grid) */}
           <ServiceGrid onTilePress={handleTilePress} />

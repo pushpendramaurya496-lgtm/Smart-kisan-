@@ -1,5 +1,6 @@
 const {
   uploadBufferToCloudinary,
+  uploadFileOrBase64ToCloudinary,
   deleteFromCloudinary,
   isCloudinaryConfigured,
 } = require('../../services/cloudinary.service');
@@ -7,25 +8,31 @@ const {
 /**
  * Single File Upload Controller
  * POST /api/v1/upload
- * Supports fields: 'file' or 'image'
+ * Supports fields: multipart 'file', 'image' OR JSON { image, base64 }
  */
 const uploadSingle = async (req, res, next) => {
   try {
-    if (!req.file) {
-      return res.status(400).json({
-        success: false,
-        message: 'No file uploaded. Please send a file in form-data field "file" or "image".',
-      });
-    }
-
-    // Optional folder from query or body (e.g., 'profiles', 'bills', 'tokens')
-    const subFolder = req.body.folder || req.query.folder || 'general';
+    const rawImage = req.body?.image || req.body?.file || req.body?.base64;
+    const subFolder = req.body?.folder || req.query?.folder || 'general';
     const folder = `chakki_smart_ai/${subFolder}`;
 
-    const result = await uploadBufferToCloudinary(req.file.buffer, {
-      folder,
-      resource_type: 'auto',
-    });
+    let result;
+    if (req.file && req.file.buffer) {
+      result = await uploadBufferToCloudinary(req.file.buffer, {
+        folder,
+        resource_type: 'auto',
+      });
+    } else if (rawImage && typeof rawImage === 'string') {
+      result = await uploadFileOrBase64ToCloudinary(rawImage, {
+        folder,
+        resource_type: 'auto',
+      });
+    } else {
+      return res.status(400).json({
+        success: false,
+        message: 'No file or image uploaded. Please send a file or base64 data.',
+      });
+    }
 
     return res.status(200).json({
       success: true,
@@ -38,7 +45,7 @@ const uploadSingle = async (req, res, next) => {
         bytes: result.bytes,
         width: result.width,
         height: result.height,
-        original_name: req.file.originalname,
+        original_name: req.file ? req.file.originalname : 'profile_photo',
       },
     });
   } catch (error) {

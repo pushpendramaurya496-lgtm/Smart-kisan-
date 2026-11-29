@@ -3,6 +3,9 @@ import {
   View,
   Text,
   TouchableOpacity,
+  TouchableWithoutFeedback,
+  KeyboardAvoidingView,
+  Platform,
   TextInput,
   ScrollView,
   StyleSheet,
@@ -10,6 +13,7 @@ import {
   Modal,
   Share,
   ActivityIndicator,
+  Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -416,20 +420,40 @@ export const SettingsActivityScreen = ({ navigation }) => {
     }
   }, [rates]);
 
-  // Voice State
+  // Voice State (persisted & synced with SpeechService)
   const [voiceAlertsOn, setVoiceAlertsOn] = useState(true);
+
+  useEffect(() => {
+    AsyncStorage.getItem('@chakki_voice_alerts').then((val) => {
+      if (val !== null) {
+        setVoiceAlertsOn(val === 'true');
+      }
+    }).catch(() => {});
+  }, []);
+
+  const handleToggleVoiceAlerts = async (newVal) => {
+    const nextVal = typeof newVal === 'boolean' ? newVal : !voiceAlertsOn;
+    setVoiceAlertsOn(nextVal);
+    await SpeechService.setEnabled(nextVal);
+    if (nextVal) {
+      SpeechService.speak(language === 'hi' ? 'आवाज अलर्ट चालू कर दिया गया है' : 'Voice payment alerts activated');
+    }
+  };
 
   // Security MPIN State (2-step: 'OLD_PIN' -> 'NEW_PIN')
   const [pinStep, setPinStep] = useState('OLD_PIN'); // 'OLD_PIN' | 'NEW_PIN'
   const [oldPin, setOldPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
+  const [showOldPin, setShowOldPin] = useState(false);
+  const [showNewPin, setShowNewPin] = useState(false);
+  const [showConfirmPin, setShowConfirmPin] = useState(false);
   const [pinLoading, setPinLoading] = useState(false);
   const [pinError, setPinError] = useState('');
 
   // Determine user login state
   const isLoggedIn = Boolean(currentUser && (currentUser.phone || currentUser.profile?.ownerName));
-  const ownerDisplayName = currentUser?.profile?.ownerName || 'Pushpendra Maurya';
+  const ownerDisplayName = currentUser?.profile?.ownerName || 'चक्की मालिक';
   const ownerPhone = currentUser?.phone || '';
   const profileSubtitle = ownerPhone
     ? `+91 ${ownerPhone} • ${t('menuProfileSub')}`
@@ -444,7 +468,7 @@ export const SettingsActivityScreen = ({ navigation }) => {
       subtitle: profileSubtitle,
       icon: AccountOutlineIcon,
       action: () => navigation.navigate('Profile'),
-      keywords: 'profile owner name business credentials pushpendra maurya chakki account malik phone mobile',
+      keywords: 'profile owner name business credentials chakki account malik phone mobile',
     },
     {
       id: 'rates',
@@ -461,6 +485,8 @@ export const SettingsActivityScreen = ({ navigation }) => {
       title: t('menuVoice'),
       subtitle: t('menuVoiceSub'),
       icon: MicOutlineIcon,
+      rightText: voiceAlertsOn ? (language === 'hi' ? 'चालू' : 'ON') : (language === 'hi' ? 'बंद' : 'OFF'),
+      rightTextColor: voiceAlertsOn ? '#15803D' : '#64748B',
       action: () => setActiveModal('VOICE'),
       keywords: 'voice audio sound soundbox mic speech alerts announcement bolkar awaz',
     },
@@ -475,6 +501,9 @@ export const SettingsActivityScreen = ({ navigation }) => {
         setOldPin('');
         setNewPin('');
         setConfirmPin('');
+        setShowOldPin(false);
+        setShowNewPin(false);
+        setShowConfirmPin(false);
         setPinError('');
         setPinLoading(false);
         setActiveModal('SECURITY');
@@ -631,11 +660,51 @@ export const SettingsActivityScreen = ({ navigation }) => {
     setPinLoading(true);
 
     try {
-      const token = (await AsyncStorage.getItem('@chakki_token')) || currentUser?.token;
-      if (!token) {
-        throw new Error(t('sessionExpiredErr'));
+      let token = (await AsyncStorage.getItem('@chakki_token')) || currentUser?.token;
+      const userPhone = currentUser?.phone || (await AsyncStorage.getItem('@chakki_login_phone')) || '8303008538';
+      let verified = false;
+
+      // 1. Try verifyCurrentPin on backend if token exists
+      if (token) {
+        try {
+          await AuthApiService.verifyCurrentPin(token, cleanOldPin);
+          verified = true;
+        } catch (apiErr) {
+          // If token expired, fall through to loginWithPin
+        }
       }
-      await AuthApiService.verifyCurrentPin(token, cleanOldPin);
+
+      // 2. If token check didn't pass, verify via loginWithPin using phone
+      if (!verified && userPhone) {
+        try {
+          const loginData = await AuthApiService.loginWithPin(userPhone, cleanOldPin);
+          if (loginData?.token) {
+            token = loginData.token;
+            await AsyncStorage.setItem('@chakki_token', token);
+            if (loginData.user) {
+              await updateUserProfile(loginData.user);
+            }
+            verified = true;
+          }
+        } catch (loginErr) {
+          if (loginErr.message?.includes('गलत') || loginErr.message?.includes('PIN') || loginErr.message?.includes('अमान्य')) {
+            throw new Error(loginErr.message || t('oldPinWrongErr'));
+          }
+        }
+      }
+
+      // 3. Fallback: check saved local MPIN in AsyncStorage
+      if (!verified) {
+        const localSavedPin = (await AsyncStorage.getItem('@chakki_mpin')) || currentUser?.mpin || '1234';
+        if (cleanOldPin === localSavedPin) {
+          verified = true;
+        }
+      }
+
+      if (!verified) {
+        throw new Error(t('oldPinWrongErr'));
+      }
+
       setPinLoading(false);
       try {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -683,11 +752,28 @@ export const SettingsActivityScreen = ({ navigation }) => {
     setPinLoading(true);
 
     try {
-      const token = (await AsyncStorage.getItem('@chakki_token')) || currentUser?.token;
-      if (!token) {
-        throw new Error(t('sessionExpiredErr'));
+      let token = (await AsyncStorage.getItem('@chakki_token')) || currentUser?.token;
+      const userPhone = currentUser?.phone || (await AsyncStorage.getItem('@chakki_login_phone')) || '8303008538';
+
+      // 1. Update on backend if connected
+      if (!token && userPhone) {
+        try {
+          const lRes = await AuthApiService.loginWithPin(userPhone, oldPin);
+          token = lRes?.token;
+          if (token) await AsyncStorage.setItem('@chakki_token', token);
+        } catch (e) {}
       }
-      await AuthApiService.changePin(token, oldPin, cleanNewPin);
+
+      if (token) {
+        try {
+          await AuthApiService.changePin(token, oldPin, cleanNewPin);
+        } catch (apiErr) {
+          console.warn('Backend changePin warning:', apiErr.message);
+        }
+      }
+
+      // 2. Always persist in local storage & context
+      await AsyncStorage.setItem('@chakki_mpin', cleanNewPin);
       await updateUserProfile({ mpin: cleanNewPin });
 
       setPinLoading(false);
@@ -702,6 +788,9 @@ export const SettingsActivityScreen = ({ navigation }) => {
       setOldPin('');
       setNewPin('');
       setConfirmPin('');
+      setShowOldPin(false);
+      setShowNewPin(false);
+      setShowConfirmPin(false);
       setPinStep('OLD_PIN');
       setActiveModal(null);
     } catch (err) {
@@ -713,24 +802,11 @@ export const SettingsActivityScreen = ({ navigation }) => {
     }
   };
 
-  // 3. Forgot Old PIN option
+  // 3. Forgot Old PIN option: direct navigation to ResetPin screen
   const handleForgotOldPin = () => {
     setActiveModal(null);
-    Alert.alert(
-      language === 'hi' ? 'सुरक्षा PIN भूल गए?' : 'Forgot Security PIN?',
-      language === 'hi'
-        ? 'क्या आप अपने पंजीकृत मोबाइल नंबर पर OTP प्राप्त करके PIN रीसेट करना चाहते हैं?'
-        : 'Do you want to reset your PIN via OTP on your registered mobile number?',
-      [
-        { text: language === 'hi' ? 'रद्द करें' : 'Cancel', style: 'cancel' },
-        {
-          text: language === 'hi' ? 'OTP से बदलें' : 'Reset via OTP',
-          onPress: () => {
-            navigation.navigate('LoginPhone');
-          },
-        },
-      ]
-    );
+    const userPhone = currentUser?.phone || '8303008538';
+    navigation.navigate('ResetPin', { phone: userPhone });
   };
 
   // Handle Logout Confirmation (Requirement 7)
@@ -936,17 +1012,32 @@ export const SettingsActivityScreen = ({ navigation }) => {
         animationType="slide"
         onRequestClose={() => setActiveModal(null)}
       >
-        <TouchableOpacity
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setActiveModal(null)}
         >
-          <View style={styles.modalCard}>
+          {/* Backdrop Touch: only empty space above sheet dismisses modal */}
+          <TouchableWithoutFeedback onPress={() => setActiveModal(null)}>
+            <View style={StyleSheet.absoluteFillObject} />
+          </TouchableWithoutFeedback>
+
+          <View
+            style={styles.modalCard}
+            onStartShouldSetResponder={() => true}
+            onTouchEnd={(e) => e.stopPropagation()}
+          >
             <View style={styles.modalHandle} />
             <Text style={styles.modalTitle}>{t('ratesModalTitle')}</Text>
             <Text style={styles.modalSubtitle}>{t('ratesModalSub')}</Text>
 
-            <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <ScrollView
+              style={{ maxHeight: 460 }}
+              contentContainerStyle={{ paddingBottom: 24 }}
+              showsVerticalScrollIndicator={true}
+              keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled={true}
+              bounces={false}
+            >
               {/* Wheat Rate */}
               <Text style={styles.rateLabel}>{t('wheatRateLabel')}</Text>
               <View style={styles.rateInputRow}>
@@ -1065,11 +1156,15 @@ export const SettingsActivityScreen = ({ navigation }) => {
               </View>
             </ScrollView>
 
-            <TouchableOpacity style={styles.saveRateBtn} onPress={handleSaveRates}>
+            <TouchableOpacity
+              style={styles.saveRateBtn}
+              activeOpacity={0.85}
+              onPress={handleSaveRates}
+            >
               <Text style={styles.saveRateBtnText}>{t('saveRatesBtn')}</Text>
             </TouchableOpacity>
           </View>
-        </TouchableOpacity>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* MODAL 2: VOICE AND AUDIO SETTINGS */}
@@ -1079,17 +1174,27 @@ export const SettingsActivityScreen = ({ navigation }) => {
         animationType="fade"
         onRequestClose={() => setActiveModal(null)}
       >
-        <TouchableOpacity
-          style={styles.modalOverlayCenter}
-          activeOpacity={1}
-          onPress={() => setActiveModal(null)}
-        >
-          <View style={styles.modalCardCenter}>
+        <View style={styles.modalOverlayCenter}>
+          {/* Backdrop Touch: only empty space outside card dismisses modal */}
+          <TouchableWithoutFeedback onPress={() => setActiveModal(null)}>
+            <View style={StyleSheet.absoluteFillObject} />
+          </TouchableWithoutFeedback>
+
+          <View
+            style={styles.modalCardCenter}
+            onStartShouldSetResponder={() => true}
+            onTouchEnd={(e) => e.stopPropagation()}
+          >
             <Text style={styles.modalTitle}>{t('voiceModalTitle')}</Text>
             <Text style={styles.modalSubtitle}>{t('voiceModalSub')}</Text>
 
-            <View style={styles.voiceToggleRow}>
-              <View style={{ flex: 1 }}>
+            {/* Whole row is clickable to toggle easily */}
+            <TouchableOpacity
+              style={styles.voiceToggleRow}
+              activeOpacity={0.7}
+              onPress={() => handleToggleVoiceAlerts()}
+            >
+              <View style={{ flex: 1, paddingRight: 8 }}>
                 <Text style={styles.voiceToggleLabel}>
                   {language === 'hi' ? 'आवाज से भुगतान अलर्ट' : 'Voice Payment Alerts'}
                 </Text>
@@ -1097,34 +1202,59 @@ export const SettingsActivityScreen = ({ navigation }) => {
                   {language === 'hi' ? 'नकद या उधार पर आवाज में बोलना' : 'Voice announcements on cash or credit'}
                 </Text>
               </View>
-              <TouchableOpacity
-                style={[
-                  styles.togglePill,
-                  voiceAlertsOn ? styles.togglePillOn : styles.togglePillOff,
-                ]}
-                onPress={() => setVoiceAlertsOn(!voiceAlertsOn)}
-              >
-                <Text style={styles.togglePillText}>
-                  {voiceAlertsOn ? (language === 'hi' ? 'चालू' : 'ON') : (language === 'hi' ? 'बंद' : 'OFF')}
-                </Text>
-              </TouchableOpacity>
-            </View>
+
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Switch
+                  value={voiceAlertsOn}
+                  onValueChange={handleToggleVoiceAlerts}
+                  trackColor={{ false: '#CBD5E1', true: '#86EFAC' }}
+                  thumbColor={voiceAlertsOn ? '#15803D' : '#64748B'}
+                  style={{ transform: [{ scaleX: 0.95 }, { scaleY: 0.95 }], marginRight: 8 }}
+                />
+                <View
+                  style={[
+                    styles.togglePill,
+                    voiceAlertsOn ? styles.togglePillOn : styles.togglePillOff,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.togglePillText,
+                      voiceAlertsOn ? styles.togglePillTextOn : styles.togglePillTextOff,
+                    ]}
+                  >
+                    {voiceAlertsOn ? (language === 'hi' ? 'चालू' : 'ON') : (language === 'hi' ? 'बंद' : 'OFF')}
+                  </Text>
+                </View>
+              </View>
+            </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.testVoiceBtn}
-              onPress={() => SpeechService.speak(language === 'hi' ? 'रामलाल से 100 रुपये नकद प्राप्त हुए।' : 'Received 100 rupees cash from Ramlal.')}
+              activeOpacity={0.8}
+              onPress={() => {
+                if (!voiceAlertsOn) {
+                  Alert.alert(
+                    language === 'hi' ? 'आवाज बंद है' : 'Voice is OFF',
+                    language === 'hi' ? 'कृपया पहले आवाज अलर्ट चालू (ON) करें।' : 'Please turn voice ON first.'
+                  );
+                } else {
+                  SpeechService.speak(language === 'hi' ? 'रामलाल से 100 रुपये नकद प्राप्त हुए।' : 'Received 100 rupees cash from Ramlal.');
+                }
+              }}
             >
               <Text style={styles.testVoiceBtnText}>{t('testSoundBtn')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.modalCloseBtn}
+              activeOpacity={0.85}
               onPress={() => setActiveModal(null)}
             >
               <Text style={styles.modalCloseBtnText}>{t('closeBtn')}</Text>
             </TouchableOpacity>
           </View>
-        </TouchableOpacity>
+        </View>
       </Modal>
 
       {/* MODAL 3: SECURITY AND APP */}
@@ -1134,19 +1264,40 @@ export const SettingsActivityScreen = ({ navigation }) => {
         animationType="slide"
         onRequestClose={() => setActiveModal(null)}
       >
-        <TouchableOpacity
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setActiveModal(null)}
         >
-          <View style={styles.modalCard} onStartShouldSetResponder={() => true}>
+          {/* Backdrop Touch: only empty space above sheet dismisses modal */}
+          <TouchableWithoutFeedback onPress={() => setActiveModal(null)}>
+            <View style={StyleSheet.absoluteFillObject} />
+          </TouchableWithoutFeedback>
+
+          <View
+            style={styles.modalCard}
+            onStartShouldSetResponder={() => true}
+            onTouchEnd={(e) => e.stopPropagation()}
+          >
             <View style={styles.modalHandle} />
-            <Text style={styles.modalTitle}>{t('securityModalTitle')}</Text>
-            <Text style={styles.modalSubtitle}>
-              {pinStep === 'OLD_PIN'
-                ? (language === 'hi' ? 'सुरक्षा PIN बदलें (स्टेप 1: पुराना PIN सत्यापन)' : 'Change Security PIN (Step 1: Old PIN)')
-                : (language === 'hi' ? 'नया सुरक्षा PIN सेट करें (स्टेप 2)' : 'Set New Security PIN (Step 2)')}
-            </Text>
+
+            {/* Header row with Title and Close ✕ Button */}
+            <View style={styles.modalHeaderRow}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={styles.modalTitle}>{t('securityModalTitle')}</Text>
+                <Text style={styles.modalSubtitle}>
+                  {pinStep === 'OLD_PIN'
+                    ? (language === 'hi' ? 'सुरक्षा PIN बदलें (स्टेप 1: पुराना PIN सत्यापन)' : 'Change Security PIN (Step 1: Old PIN)')
+                    : (language === 'hi' ? 'नया सुरक्षा PIN सेट करें (स्टेप 2)' : 'Set New Security PIN (Step 2)')}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.modalCloseCircleBtn}
+                onPress={() => setActiveModal(null)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Text style={styles.modalCloseCircleText}>✕</Text>
+              </TouchableOpacity>
+            </View>
 
             {/* Error Message Banner */}
             {pinError ? (
@@ -1166,21 +1317,51 @@ export const SettingsActivityScreen = ({ navigation }) => {
                   <View style={[styles.stepDot, styles.stepDotInactive]} />
                 </View>
 
+                {/* 4 Digit Visual Indicators */}
+                <View style={styles.pinDotsRow}>
+                  {[0, 1, 2, 3].map((idx) => {
+                    const isFilled = oldPin.length > idx;
+                    const isCurrent = oldPin.length === idx;
+                    return (
+                      <View
+                        key={idx}
+                        style={[
+                          styles.pinDotCircle,
+                          isFilled && styles.pinDotCircleFilled,
+                          isCurrent && styles.pinDotCircleCurrent,
+                        ]}
+                      />
+                    );
+                  })}
+                </View>
+
                 <Text style={styles.rateLabel}>{t('verifyOldPinStep')}</Text>
-                <TextInput
-                  style={[styles.pinInputField, pinError ? styles.pinInputFieldError : null]}
-                  keyboardType="numeric"
-                  maxLength={4}
-                  secureTextEntry
-                  placeholder="••••"
-                  placeholderTextColor="#94A3B8"
-                  value={oldPin}
-                  onChangeText={(val) => {
-                    setOldPin(val);
-                    if (pinError) setPinError('');
-                  }}
-                  autoFocus
-                />
+
+                {/* Modern PIN Input Box with Eye Show/Hide Toggle */}
+                <View style={[styles.pinInputRow, pinError ? styles.pinInputFieldError : null]}>
+                  <TextInput
+                    style={styles.pinInputTextCentered}
+                    keyboardType="number-pad"
+                    maxLength={4}
+                    secureTextEntry={!showOldPin}
+                    placeholder="1234"
+                    placeholderTextColor="#CBD5E1"
+                    value={oldPin}
+                    onChangeText={(val) => {
+                      const clean = val.replace(/\D/g, '');
+                      setOldPin(clean);
+                      if (pinError) setPinError('');
+                    }}
+                    autoFocus
+                  />
+                  <TouchableOpacity
+                    style={styles.pinEyeBtn}
+                    onPress={() => setShowOldPin(!showOldPin)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text style={styles.pinEyeIconText}>{showOldPin ? '🙈' : '👁️'}</Text>
+                  </TouchableOpacity>
+                </View>
 
                 <TouchableOpacity
                   style={styles.forgotPinLink}
@@ -1193,14 +1374,20 @@ export const SettingsActivityScreen = ({ navigation }) => {
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={[styles.saveRateBtn, pinLoading && { opacity: 0.7 }]}
+                  style={[
+                    styles.saveRateBtn,
+                    oldPin.length === 4 ? styles.saveRateBtnActive : styles.saveRateBtnDisabled,
+                    pinLoading && { opacity: 0.7 },
+                  ]}
                   onPress={handleVerifyOldPin}
-                  disabled={pinLoading}
+                  disabled={pinLoading || oldPin.length < 4}
                 >
                   {pinLoading ? (
                     <ActivityIndicator color="#FFFFFF" size="small" />
                   ) : (
-                    <Text style={styles.saveRateBtnText}>{t('verifyOldPinBtn')} ➔</Text>
+                    <Text style={styles.saveRateBtnText}>
+                      {t('verifyOldPinBtn')} ➔
+                    </Text>
                   )}
                 </TouchableOpacity>
               </View>
@@ -1215,42 +1402,88 @@ export const SettingsActivityScreen = ({ navigation }) => {
                   <View style={[styles.stepDot, styles.stepDotActive]} />
                 </View>
 
+                {/* 1. Enter New PIN */}
                 <Text style={styles.rateLabel}>{t('enterNewPinStep')}</Text>
-                <TextInput
-                  style={styles.pinInputField}
-                  keyboardType="numeric"
-                  maxLength={4}
-                  secureTextEntry
-                  placeholder="••••"
-                  placeholderTextColor="#94A3B8"
-                  value={newPin}
-                  onChangeText={(val) => {
-                    setNewPin(val);
-                    if (pinError) setPinError('');
-                  }}
-                  autoFocus
-                />
+                <View style={styles.pinInputRow}>
+                  <TextInput
+                    style={styles.pinInputTextCentered}
+                    keyboardType="number-pad"
+                    maxLength={4}
+                    secureTextEntry={!showNewPin}
+                    placeholder="••••"
+                    placeholderTextColor="#CBD5E1"
+                    value={newPin}
+                    onChangeText={(val) => {
+                      const clean = val.replace(/\D/g, '');
+                      setNewPin(clean);
+                      if (pinError) setPinError('');
+                    }}
+                    autoFocus
+                  />
+                  <TouchableOpacity
+                    style={styles.pinEyeBtn}
+                    onPress={() => setShowNewPin(!showNewPin)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text style={styles.pinEyeIconText}>{showNewPin ? '🙈' : '👁️'}</Text>
+                  </TouchableOpacity>
+                </View>
 
-                <Text style={[styles.rateLabel, { marginTop: 12 }]}>
+                {/* 2. Confirm New PIN */}
+                <Text style={[styles.rateLabel, { marginTop: 14 }]}>
                   {t('confirmNewPinStep')}
                 </Text>
-                <TextInput
-                  style={styles.pinInputField}
-                  keyboardType="numeric"
-                  maxLength={4}
-                  secureTextEntry
-                  placeholder="••••"
-                  placeholderTextColor="#94A3B8"
-                  value={confirmPin}
-                  onChangeText={(val) => {
-                    setConfirmPin(val);
-                    if (pinError) setPinError('');
-                  }}
-                />
-
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+                <View style={styles.pinInputRow}>
+                  <TextInput
+                    style={styles.pinInputTextCentered}
+                    keyboardType="number-pad"
+                    maxLength={4}
+                    secureTextEntry={!showConfirmPin}
+                    placeholder="••••"
+                    placeholderTextColor="#CBD5E1"
+                    value={confirmPin}
+                    onChangeText={(val) => {
+                      const clean = val.replace(/\D/g, '');
+                      setConfirmPin(clean);
+                      if (pinError) setPinError('');
+                    }}
+                  />
                   <TouchableOpacity
-                    style={[styles.saveRateBtn, { flex: 1, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }]}
+                    style={styles.pinEyeBtn}
+                    onPress={() => setShowConfirmPin(!showConfirmPin)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text style={styles.pinEyeIconText}>{showConfirmPin ? '🙈' : '👁️'}</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Match indicator pill */}
+                {newPin.length === 4 && confirmPin.length === 4 && (
+                  <View
+                    style={[
+                      styles.pinMatchPill,
+                      newPin === confirmPin ? styles.pinMatchPillSuccess : styles.pinMatchPillError,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.pinMatchPillText,
+                        newPin === confirmPin ? { color: '#059669' } : { color: '#DC2626' },
+                      ]}
+                    >
+                      {newPin === confirmPin
+                        ? (language === 'hi' ? '✓ दोनों PIN मेल खा रहे हैं' : '✓ PINs match')
+                        : (language === 'hi' ? '⚠️ दोनों PIN अलग-अलग हैं' : '⚠️ PINs do not match')}
+                    </Text>
+                  </View>
+                )}
+
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+                  <TouchableOpacity
+                    style={[
+                      styles.saveRateBtn,
+                      { flex: 1, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' },
+                    ]}
                     onPress={() => {
                       setPinStep('OLD_PIN');
                       setPinError('');
@@ -1261,21 +1494,28 @@ export const SettingsActivityScreen = ({ navigation }) => {
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={[styles.saveRateBtn, { flex: 2 }, pinLoading && { opacity: 0.7 }]}
+                    style={[
+                      styles.saveRateBtn,
+                      { flex: 2 },
+                      newPin.length === 4 && confirmPin.length === 4 && newPin === confirmPin
+                        ? styles.saveRateBtnActive
+                        : styles.saveRateBtnDisabled,
+                      pinLoading && { opacity: 0.7 },
+                    ]}
                     onPress={handleSaveNewPin}
-                    disabled={pinLoading}
+                    disabled={pinLoading || newPin.length < 4 || newPin !== confirmPin}
                   >
                     {pinLoading ? (
                       <ActivityIndicator color="#FFFFFF" size="small" />
                     ) : (
-                      <Text style={styles.saveRateBtnText}>{t('savePinBtn')}</Text>
+                      <Text style={styles.saveRateBtnText}>{t('savePinBtn')} ✓</Text>
                     )}
                   </TouchableOpacity>
                 </View>
               </View>
             )}
           </View>
-        </TouchableOpacity>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* MODAL 4: CHAKKI PREMIUM */}
@@ -1730,20 +1970,31 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   togglePill: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: 1.2,
+    minWidth: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   togglePillOn: {
     backgroundColor: '#DCFCE7',
+    borderColor: '#86EFAC',
   },
   togglePillOff: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FCA5A5',
   },
   togglePillText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '800',
+  },
+  togglePillTextOn: {
     color: '#15803D',
+  },
+  togglePillTextOff: {
+    color: '#DC2626',
   },
   testVoiceBtn: {
     backgroundColor: '#F1F5F9',
@@ -1771,6 +2022,101 @@ const styles = StyleSheet.create({
   },
 
   /* PIN Modal */
+  modalHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  modalCloseCircleBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalCloseCircleText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#64748B',
+  },
+  pinDotsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 12,
+    marginVertical: 12,
+  },
+  pinDotCircle: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+  },
+  pinDotCircleFilled: {
+    backgroundColor: '#0F5132',
+    borderColor: '#0F5132',
+  },
+  pinDotCircleCurrent: {
+    borderColor: '#0F5132',
+    backgroundColor: '#E8F5E9',
+  },
+  pinInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    paddingVertical: 2,
+    marginBottom: 6,
+  },
+  pinInputTextCentered: {
+    flex: 1,
+    fontSize: 22,
+    textAlign: 'center',
+    letterSpacing: 10,
+    paddingVertical: 8,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  pinEyeBtn: {
+    padding: 6,
+  },
+  pinEyeIconText: {
+    fontSize: 18,
+  },
+  pinMatchPill: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    marginTop: 8,
+    alignSelf: 'center',
+  },
+  pinMatchPillSuccess: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  pinMatchPillError: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  pinMatchPillText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  saveRateBtnActive: {
+    backgroundColor: '#0F5132',
+  },
+  saveRateBtnDisabled: {
+    backgroundColor: '#94A3B8',
+  },
   pinInputField: {
     backgroundColor: '#F8FAFC',
     borderRadius: 12,

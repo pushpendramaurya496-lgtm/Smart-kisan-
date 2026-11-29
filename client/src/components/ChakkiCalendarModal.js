@@ -40,11 +40,11 @@ export const ChakkiCalendarModal = ({
   initialDate,
   initialPeriod = 'today',
 }) => {
-  // Reference date: November 23, 2026 (matching app reference date)
-  const baseDate = initialDate ? new Date(initialDate) : new Date(2026, 10, 23);
+  const todayNow = new Date();
+  const baseDate = initialDate ? new Date(initialDate) : todayNow;
 
   const [viewYear, setViewYear] = useState(baseDate.getFullYear());
-  const [viewMonth, setViewMonth] = useState(baseDate.getMonth()); // 0-indexed (10 = November)
+  const [viewMonth, setViewMonth] = useState(baseDate.getMonth()); // 0-indexed
   const [selectedDay, setSelectedDay] = useState(baseDate.getDate());
   const [activePreset, setActivePreset] = useState(initialPeriod);
 
@@ -93,22 +93,23 @@ export const ChakkiCalendarModal = ({
     } catch (e) {}
     setActivePreset(presetKey);
 
+    const now = new Date();
     if (presetKey === 'today') {
-      setViewYear(2026);
-      setViewMonth(10);
-      setSelectedDay(23);
+      setViewYear(now.getFullYear());
+      setViewMonth(now.getMonth());
+      setSelectedDay(now.getDate());
     } else if (presetKey === 'weekly') {
-      setViewYear(2026);
-      setViewMonth(10);
-      setSelectedDay(23);
+      setViewYear(now.getFullYear());
+      setViewMonth(now.getMonth());
+      setSelectedDay(now.getDate());
     } else if (presetKey === 'monthly') {
-      setViewYear(2026);
-      setViewMonth(10);
+      setViewYear(now.getFullYear());
+      setViewMonth(now.getMonth());
       setSelectedDay(1);
     } else if (presetKey === 'total') {
-      setViewYear(2026);
-      setViewMonth(10);
-      setSelectedDay(23);
+      setViewYear(now.getFullYear());
+      setViewMonth(now.getMonth());
+      setSelectedDay(now.getDate());
     }
   };
 
@@ -135,6 +136,14 @@ export const ChakkiCalendarModal = ({
   };
 
   // Build grid cells (empty leading slots + month days)
+  const isTodayDate = (d) => {
+    return (
+      d === todayNow.getDate() &&
+      viewMonth === todayNow.getMonth() &&
+      viewYear === todayNow.getFullYear()
+    );
+  };
+
   const gridCells = [];
   for (let i = 0; i < firstDayOfWeek; i++) {
     gridCells.push({ key: `empty-${i}`, empty: true });
@@ -145,7 +154,7 @@ export const ChakkiCalendarModal = ({
       day: d,
       empty: false,
       isSelected: d === selectedDay,
-      isToday: d === 23 && viewMonth === 10 && viewYear === 2026,
+      isToday: isTodayDate(d),
     });
   }
 

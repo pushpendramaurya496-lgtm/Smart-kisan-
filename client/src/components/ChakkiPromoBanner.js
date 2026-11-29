@@ -23,7 +23,7 @@ const windowWidth = Dimensions.get('window').width;
 const defaultBannerWidth = Math.round(Math.max(280, windowWidth - 32));
 const defaultBannerHeight = Math.round((defaultBannerWidth * 9) / 16);
 
-export const ChakkiPromoBanner = ({ onPressRate, onPressDelivery }) => {
+export const ChakkiPromoBanner = () => {
   const [activeSlide, setActiveSlide] = useState(0);
 
   const [bannerDim, setBannerDim] = useState({
@@ -77,35 +77,6 @@ export const ChakkiPromoBanner = ({ onPressRate, onPressDelivery }) => {
     }
   };
 
-  const handlePressSlide0 = () => {
-    try {
-      Haptics.selectionAsync();
-    } catch (e) { }
-    if (onPressRate) {
-      onPressRate();
-    }
-  };
-
-  const handlePressSlide1 = () => {
-    try {
-      Haptics.selectionAsync();
-    } catch (e) { }
-    if (onPressDelivery) {
-      onPressDelivery();
-    } else if (onPressRate) {
-      onPressRate();
-    }
-  };
-
-  const handlePressSlide2 = () => {
-    try {
-      Haptics.selectionAsync();
-    } catch (e) { }
-    if (onPressRate) {
-      onPressRate();
-    }
-  };
-
   const bannerW = bannerDim.width;
   const bannerH = bannerDim.height;
 
@@ -132,12 +103,10 @@ export const ChakkiPromoBanner = ({ onPressRate, onPressDelivery }) => {
         ]}
       >
         {/* ========================================================= */}
-        {/* SLIDE 0: ताज़ा पिसाई (100% Seamless Merged Banner)         */}
+        {/* SLIDE 0: ताज़ा पिसाई (Non-clickable visual display)       */}
         {/* ========================================================= */}
-        <TouchableOpacity
+        <View
           style={[styles.slideContainer, { width: bannerW, height: bannerH, backgroundColor: '#F8F8E9' }]}
-          activeOpacity={0.92}
-          onPress={handlePressSlide0}
         >
           {/* Right Side: High-Detail Scanned Lottie Animation (Enlarged Full Cover ~235x235) */}
           <View style={[styles.lottieRightContainer, { width: Math.round(bannerW * 0.58), height: bannerH }]}>
@@ -164,27 +133,21 @@ export const ChakkiPromoBanner = ({ onPressRate, onPressDelivery }) => {
               गेहूँ, बेसन और मसालों की बेहतरीन पिसाई
             </Text>
 
-            <TouchableOpacity
-              style={styles.rateButton}
-              activeOpacity={0.8}
-              onPress={handlePressSlide0}
-            >
+            <View style={styles.rateButton}>
               <Text style={styles.rateButtonText}>रेट देखें →</Text>
-            </TouchableOpacity>
+            </View>
 
             <Text style={styles.footerNoteText}>
               आपकी चक्की, आपका भरोसा
             </Text>
           </View>
-        </TouchableOpacity>
+        </View>
 
         {/* ========================================================= */}
-        {/* SLIDE 1: सुपर फास्ट डिलीवरी (100% Seamless Merged Banner) */}
+        {/* SLIDE 1: सुपर फास्ट डिलीवरी (Non-clickable visual display) */}
         {/* ========================================================= */}
-        <TouchableOpacity
+        <View
           style={[styles.slideContainer, { width: bannerW, height: bannerH, backgroundColor: '#D4ECF4' }]}
-          activeOpacity={0.92}
-          onPress={handlePressSlide1}
         >
           {/* Continuous Unified Canvas Background (Sky + Horizon + Road) */}
           <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -221,27 +184,21 @@ export const ChakkiPromoBanner = ({ onPressRate, onPressDelivery }) => {
               दरवाजे तक त्वरित प्रेषण की गारंटी
             </Text>
 
-            <TouchableOpacity
-              style={styles.orderButton}
-              activeOpacity={0.8}
-              onPress={handlePressSlide1}
-            >
+            <View style={styles.orderButton}>
               <Text style={styles.orderButtonText}>अभी ऑर्डर करें →</Text>
-            </TouchableOpacity>
+            </View>
 
             <Text style={[styles.footerNoteText, styles.blueFooter]}>
               आपकी चक्की, आपका भरोसा
             </Text>
           </View>
-        </TouchableOpacity>
+        </View>
 
         {/* ========================================================= */}
-        {/* SLIDE 2: 100% 3D शुद्ध तेल पिराई (Complete 3D Oil Expeller) */}
+        {/* SLIDE 2: 100% 3D शुद्ध तेल पिराई (Non-clickable visual display) */}
         {/* ========================================================= */}
-        <TouchableOpacity
+        <View
           style={[styles.slideContainer, { width: bannerW, height: bannerH, backgroundColor: '#EFFAF0' }]}
-          activeOpacity={0.92}
-          onPress={handlePressSlide2}
         >
           {/* Right Side: Complete 3D Oil Expeller Running Machine (Uncropped, Fixed Perspective) */}
           <View style={[styles.oilExpellerContainer, { width: Math.round(bannerW * 0.65), height: bannerH }]} pointerEvents="none">
@@ -268,19 +225,15 @@ export const ChakkiPromoBanner = ({ onPressRate, onPressDelivery }) => {
               कच्ची घानी शुद्धता, 100% नेचुरल ताज़ा तेल
             </Text>
 
-            <TouchableOpacity
-              style={styles.oilButton}
-              activeOpacity={0.8}
-              onPress={handlePressSlide2}
-            >
+            <View style={styles.oilButton}>
               <Text style={styles.oilButtonText}>पिराई रेट देखें →</Text>
-            </TouchableOpacity>
+            </View>
 
             <Text style={[styles.footerNoteText, styles.oilFooter]}>
               आपकी चक्की, आपका भरोसा
             </Text>
           </View>
-        </TouchableOpacity>
+        </View>
       </Animated.View>
 
       {/* Slide Pagination Dots (Interactive + Auto 5s Sync) */}

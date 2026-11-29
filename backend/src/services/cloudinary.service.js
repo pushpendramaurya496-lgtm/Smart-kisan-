@@ -58,6 +58,29 @@ const deleteFromCloudinary = async (publicId, resourceType = 'image') => {
 };
 
 /**
+ * Upload a Base64 string or remote file URL to Cloudinary
+ * @param {string} fileOrBase64 - Base64 Data URI or file URL
+ * @param {Object} options - Cloudinary upload options
+ * @returns {Promise<Object>}
+ */
+const uploadFileOrBase64ToCloudinary = (fileOrBase64, options = {}) => {
+  return new Promise((resolve, reject) => {
+    if (!isCloudinaryConfigured()) {
+      return reject(new Error('Cloudinary is not configured.'));
+    }
+    const defaultOptions = {
+      folder: 'chakki_smart_ai',
+      resource_type: 'auto',
+      ...options,
+    };
+    cloudinary.uploader.upload(fileOrBase64, defaultOptions, (error, result) => {
+      if (error) return reject(error);
+      resolve(result);
+    });
+  });
+};
+
+/**
  * Generate an optimized URL for an existing Cloudinary public ID
  * @param {string} publicId 
  * @param {Object} transformations 
@@ -73,6 +96,7 @@ const getOptimizedUrl = (publicId, transformations = {}) => {
 
 module.exports = {
   uploadBufferToCloudinary,
+  uploadFileOrBase64ToCloudinary,
   deleteFromCloudinary,
   getOptimizedUrl,
   isCloudinaryConfigured,

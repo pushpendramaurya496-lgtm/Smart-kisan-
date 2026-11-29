@@ -1,9 +1,17 @@
 import React, { Component } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, LogBox } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { ChakkiProvider } from './src/context/ChakkiContext';
 import { AppNavigator } from './src/navigation/AppNavigator';
+
+// Suppress harmless hardware vibration warnings on devices without haptic engines
+LogBox.ignoreLogs([
+  'The method or property Haptic',
+  'Haptic.impactAsync is not available',
+  'Haptic.selectionAsync is not available',
+  'Haptics.notificationAsync is not available',
+]);
 
 class ErrorBoundary extends Component {
   state = { hasError: false, error: null };

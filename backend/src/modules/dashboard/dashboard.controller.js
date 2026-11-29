@@ -7,6 +7,20 @@ const asyncHandler = require('../../utils/asyncHandler');
 const isDbConnected = () => mongoose.connection.readyState === 1;
 
 /**
+ * Robust IST (Indian Standard Time, UTC+5:30) Start-of-Day Helper
+ * Guarantees accurate date boundary regardless of local OS or cloud server timezones.
+ */
+const getIstStartOfDay = (date = new Date()) => {
+  const d = new Date(date);
+  const istOffsetMs = 5.5 * 60 * 60 * 1000;
+  const istTime = new Date(d.getTime() + istOffsetMs);
+  const istYear = istTime.getUTCFullYear();
+  const istMonth = istTime.getUTCMonth();
+  const istDay = istTime.getUTCDate();
+  return new Date(Date.UTC(istYear, istMonth, istDay) - istOffsetMs);
+};
+
+/**
  * Helper to build Date filter for periods
  */
 const getDateFilter = (period = 'today', date) => {
@@ -17,10 +31,8 @@ const getDateFilter = (period = 'today', date) => {
   if (date) {
     const d = new Date(date);
     if (!isNaN(d.getTime())) {
-      const start = new Date(d);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(d);
-      end.setHours(23, 59, 59, 999);
+      const start = getIstStartOfDay(d);
+      const end = new Date(start.getTime() + 24 * 60 * 60 * 1000 - 1);
       match.createdAt = { $gte: start, $lte: end };
       dateLabel = d.toLocaleDateString('hi-IN', { day: 'numeric', month: 'long', year: 'numeric' });
       return { match, dateLabel };
@@ -28,17 +40,13 @@ const getDateFilter = (period = 'today', date) => {
   }
 
   if (period === 'today') {
-    const start = new Date(now);
-    start.setHours(0, 0, 0, 0);
+    const start = getIstStartOfDay(now);
     match.createdAt = { $gte: start };
     dateLabel = now.toLocaleDateString('hi-IN', { day: 'numeric', month: 'long', year: 'numeric' });
   } else if (period === 'yesterday') {
-    const start = new Date(now);
-    start.setDate(now.getDate() - 1);
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(now);
-    end.setDate(now.getDate() - 1);
-    end.setHours(23, 59, 59, 999);
+    const todayStart = getIstStartOfDay(now);
+    const start = new Date(todayStart.getTime() - 24 * 60 * 60 * 1000);
+    const end = new Date(todayStart.getTime() - 1);
     match.createdAt = { $gte: start, $lte: end };
     dateLabel = start.toLocaleDateString('hi-IN', { day: 'numeric', month: 'long', year: 'numeric' });
   } else if (period === 'week' || period === 'weekly') {
@@ -66,8 +74,7 @@ const getDashboardStats = asyncHandler(async (req, res) => {
   const matchQuery = {};
   if (ownerId) matchQuery.ownerId = ownerId;
 
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
+  const startOfDay = getIstStartOfDay();
 
   let entriesToday = [];
   let totalCustCount = 0;
@@ -95,6 +102,14 @@ const getDashboardStats = asyncHandler(async (req, res) => {
           ]);
         }
       }
+
+      // Fallback: If entriesToday is empty under ownerId, check all entries today
+      if (entriesToday.length === 0 && ownerId) {
+        const fallbackEntries = await Entry.find({ createdAt: { $gte: startOfDay } });
+        if (fallbackEntries.length > 0) {
+          entriesToday = fallbackEntries;
+        }
+      }
     } catch (e) {
       console.warn('DB stats query warning:', e.message);
     }
@@ -106,13 +121,14 @@ const getDashboardStats = asyncHandler(async (req, res) => {
 
   // Calculate purely from REAL entries
   if (entriesToday.length > 0) {
-    todayPisaiKg = entriesToday.reduce((sum, e) => sum + (Number(e.weightKg) || 0), 0);
-    cashReceived = entriesToday
-      .filter((e) => (e.paymentMethod || 'CASH') === 'CASH')
-      .reduce((sum, e) => sum + (Number(e.amountPaid) || 0), 0);
-    onlineReceived = entriesToday
+    todayPisaiKg = Math.round(entriesToday.reduce((sum, e) => sum + (Number(e.weightKg) || 0), 0) * 100) / 100;
+    // Any money paid on entry that is not UPI is CASH received by owner (including partial deposits!)
+    cashReceived = Math.round(entriesToday
+      .filter((e) => (e.paymentMethod || 'CASH') !== 'UPI')
+      .reduce((sum, e) => sum + (Number(e.amountPaid) || 0), 0) * 100) / 100;
+    onlineReceived = Math.round(entriesToday
       .filter((e) => e.paymentMethod === 'UPI')
-      .reduce((sum, e) => sum + (Number(e.amountPaid) || 0), 0);
+      .reduce((sum, e) => sum + (Number(e.amountPaid) || 0), 0) * 100) / 100;
   }
 
   // Map of customerId -> total entry amount paid today to prevent double counting
@@ -243,11 +259,16 @@ const getEarningsBreakdown = asyncHandler(async (req, res) => {
   const customerSet = new Set();
 
   const catMap = {
-    OIL: { id: 'oil', name: 'तेल पिराई', customers: new Set(), weightKg: 0, amount: 0, type: 'oil' },
-    MASALA: { id: 'haldi', name: 'हल्दी पिसाई', customers: new Set(), weightKg: 0, amount: 0, type: 'haldi' },
+    WHEAT: { id: 'atta', name: 'गेहूं आटा पिसाई', customers: new Set(), weightKg: 0, amount: 0, type: 'atta' },
     DARRA: { id: 'darra', name: 'दर्रा पिसाई', customers: new Set(), weightKg: 0, amount: 0, type: 'darra' },
-    WHEAT: { id: 'atta', name: 'आटा पिसाई', customers: new Set(), weightKg: 0, amount: 0, type: 'atta' },
-    OTHER: { id: 'atta', name: 'अन्य पिसाई', customers: new Set(), weightKg: 0, amount: 0, type: 'atta' },
+    OIL: { id: 'oil', name: 'सरसों तेल पिराई', customers: new Set(), weightKg: 0, amount: 0, type: 'oil' },
+    MASALA: { id: 'haldi', name: 'हल्दी / मसाला पिसाई', customers: new Set(), weightKg: 0, amount: 0, type: 'haldi' },
+    DHANIYA: { id: 'dhaniya', name: 'धनिया पिसाई', customers: new Set(), weightKg: 0, amount: 0, type: 'dhaniya' },
+    MATAR_BESAN: { id: 'matar_besan', name: 'मटर बेसन', customers: new Set(), weightKg: 0, amount: 0, type: 'matar_besan' },
+    CHANA_BESAN: { id: 'chana_besan', name: 'चना बेसन', customers: new Set(), weightKg: 0, amount: 0, type: 'chana_besan' },
+    MAKKA_AATA: { id: 'makka_aata', name: 'मक्का आटा', customers: new Set(), weightKg: 0, amount: 0, type: 'makka_aata' },
+    CHAWAL: { id: 'chawal', name: 'चावल पिसाई', customers: new Set(), weightKg: 0, amount: 0, type: 'chawal' },
+    OTHER: { id: 'other', name: 'अन्य पिसाई', customers: new Set(), weightKg: 0, amount: 0, type: 'other' },
   };
 
   // Calculate STRICTLY from real entries in database (No dummy fallback!)
@@ -271,8 +292,21 @@ const getEarningsBreakdown = asyncHandler(async (req, res) => {
       const custKey = e.customerId ? String(e.customerId) : e.customerName;
       if (custKey) customerSet.add(custKey);
 
-      const typeKey = (e.itemType || 'WHEAT').toUpperCase();
-      const targetCat = catMap[typeKey] || catMap.WHEAT;
+      const rawType = (e.itemType || '').toString().toUpperCase();
+      const label = ((e.itemType || '') + ' ' + (e.itemLabel || '') + ' ' + (e.notes || '') + ' ' + (e.cropType || '')).toLowerCase();
+      let targetCat = catMap[rawType];
+      if (!targetCat) {
+        if (label.includes('धनिया') || label.includes('dhaniya')) targetCat = catMap.DHANIYA;
+        else if (label.includes('मटर') || label.includes('matar')) targetCat = catMap.MATAR_BESAN;
+        else if (label.includes('चना') || label.includes('chana') || label.includes('बेसन') || label.includes('besan')) targetCat = catMap.CHANA_BESAN;
+        else if (label.includes('मक्का') || label.includes('makka')) targetCat = catMap.MAKKA_AATA;
+        else if (label.includes('चावल') || label.includes('chawal')) targetCat = catMap.CHAWAL;
+        else if (label.includes('दर्रा') || label.includes('दर्दा') || label.includes('दलिया') || label.includes('darra')) targetCat = catMap.DARRA;
+        else if (label.includes('तेल') || label.includes('सरसों') || label.includes('mustard') || label.includes('oil')) targetCat = catMap.OIL;
+        else if (label.includes('हल्दी') || label.includes('मिर्च') || label.includes('मसाला') || label.includes('masala')) targetCat = catMap.MASALA;
+        else if (label.includes('गेहूं') || label.includes('आटा') || label.includes('wheat') || label.includes('atta')) targetCat = catMap.WHEAT;
+        else targetCat = catMap.OTHER;
+      }
       targetCat.amount += amt;
       targetCat.weightKg += wt;
       if (custKey) targetCat.customers.add(custKey);
@@ -339,40 +373,22 @@ const getEarningsBreakdown = asyncHandler(async (req, res) => {
 
   const uniqueCustomers = customerSet.size;
 
-  const services = [
-    {
-      id: 'oil',
-      name: 'तेल पिराई',
-      customers: `${catMap.OIL.customers.size} ग्राहक`,
-      weightKg: `${catMap.OIL.weightKg} KG`,
-      amount: `₹${catMap.OIL.amount.toLocaleString('en-IN')}`,
-      type: 'oil',
-    },
-    {
-      id: 'haldi',
-      name: 'हल्दी पिसाई',
-      customers: `${catMap.MASALA.customers.size} ग्राहक`,
-      weightKg: `${catMap.MASALA.weightKg} KG`,
-      amount: `₹${catMap.MASALA.amount.toLocaleString('en-IN')}`,
-      type: 'haldi',
-    },
-    {
-      id: 'darra',
-      name: 'दर्रा पिसाई',
-      customers: `${catMap.DARRA.customers.size} ग्राहक`,
-      weightKg: `${catMap.DARRA.weightKg} KG`,
-      amount: `₹${catMap.DARRA.amount.toLocaleString('en-IN')}`,
-      type: 'darra',
-    },
-    {
-      id: 'atta',
-      name: 'आटा पिसाई',
-      customers: `${catMap.WHEAT.customers.size} ग्राहक`,
-      weightKg: `${catMap.WHEAT.weightKg} KG`,
-      amount: `₹${catMap.WHEAT.amount.toLocaleString('en-IN')}`,
-      type: 'atta',
-    },
-  ];
+  const services = Object.values(catMap).map((cat) => ({
+    id: cat.id,
+    name: cat.name,
+    customers: `${cat.customers.size} ग्राहक`,
+    weightKg: `${cat.weightKg % 1 === 0 ? cat.weightKg : cat.weightKg.toFixed(1)} KG`,
+    amount: `₹${cat.amount.toLocaleString('en-IN')}`,
+    type: cat.type,
+    rawWeight: cat.weightKg,
+    custCount: cat.customers.size,
+  })).sort((a, b) => {
+    const aActive = (a.rawWeight > 0 || a.custCount > 0);
+    const bActive = (b.rawWeight > 0 || b.custCount > 0);
+    if (aActive && !bActive) return -1;
+    if (!aActive && bActive) return 1;
+    return (b.rawWeight || 0) - (a.rawWeight || 0);
+  });
 
   return ApiResponse.success(res, 200, {
     period,
@@ -434,10 +450,16 @@ const getMillingBreakdown = asyncHandler(async (req, res) => {
   const custSet = new Set();
 
   const catMap = {
-    OIL: { id: 'oil', name: 'तेल पिराई', customers: new Set(), weightKg: 0, amount: 0 },
-    MASALA: { id: 'haldi', name: 'हल्दी पिसाई', customers: new Set(), weightKg: 0, amount: 0 },
+    WHEAT: { id: 'atta', name: 'गेहूं आटा पिसाई', customers: new Set(), weightKg: 0, amount: 0 },
     DARRA: { id: 'darra', name: 'दर्रा पिसाई', customers: new Set(), weightKg: 0, amount: 0 },
-    WHEAT: { id: 'atta', name: 'आटा पिसाई', customers: new Set(), weightKg: 0, amount: 0 },
+    OIL: { id: 'oil', name: 'सरसों तेल पिराई', customers: new Set(), weightKg: 0, amount: 0 },
+    MASALA: { id: 'haldi', name: 'हल्दी / मसाला पिसाई', customers: new Set(), weightKg: 0, amount: 0 },
+    DHANIYA: { id: 'dhaniya', name: 'धनिया पिसाई', customers: new Set(), weightKg: 0, amount: 0 },
+    MATAR_BESAN: { id: 'matar_besan', name: 'मटर बेसन', customers: new Set(), weightKg: 0, amount: 0 },
+    CHANA_BESAN: { id: 'chana_besan', name: 'चना बेसन', customers: new Set(), weightKg: 0, amount: 0 },
+    MAKKA_AATA: { id: 'makka_aata', name: 'मक्का आटा', customers: new Set(), weightKg: 0, amount: 0 },
+    CHAWAL: { id: 'chawal', name: 'चावल पिसाई', customers: new Set(), weightKg: 0, amount: 0 },
+    OTHER: { id: 'other', name: 'अन्य पिसाई', customers: new Set(), weightKg: 0, amount: 0 },
   };
 
   if (entries.length > 0) {
@@ -453,8 +475,21 @@ const getMillingBreakdown = asyncHandler(async (req, res) => {
       const cName = e.customerId ? String(e.customerId) : e.customerName;
       if (cName) custSet.add(cName);
 
-      const typeKey = (e.itemType || 'WHEAT').toUpperCase();
-      const target = catMap[typeKey] || catMap.WHEAT;
+      const rawType = (e.itemType || '').toUpperCase();
+      const label = (e.itemLabel || '').toLowerCase();
+      let target = catMap[rawType];
+      if (!target) {
+        if (label.includes('धनिया') || label.includes('dhaniya')) target = catMap.DHANIYA;
+        else if (label.includes('मटर') || label.includes('matar')) target = catMap.MATAR_BESAN;
+        else if (label.includes('चना') || label.includes('chana') || label.includes('बेसन') || label.includes('besan')) target = catMap.CHANA_BESAN;
+        else if (label.includes('मक्का') || label.includes('makka')) target = catMap.MAKKA_AATA;
+        else if (label.includes('चावल') || label.includes('chawal')) target = catMap.CHAWAL;
+        else if (label.includes('दर्रा') || label.includes('दलिया') || label.includes('darra')) target = catMap.DARRA;
+        else if (label.includes('तेल') || label.includes('सरसों') || label.includes('mustard') || label.includes('oil')) target = catMap.OIL;
+        else if (label.includes('हल्दी') || label.includes('मिर्च') || label.includes('मसाला') || label.includes('masala')) target = catMap.MASALA;
+        else if (label.includes('गेहूं') || label.includes('आटा') || label.includes('wheat') || label.includes('atta')) target = catMap.WHEAT;
+        else target = catMap.OTHER;
+      }
       target.weightKg += wt;
       target.amount += amt;
       if (cName) target.customers.add(cName);
@@ -500,36 +535,22 @@ const getMillingBreakdown = asyncHandler(async (req, res) => {
   totalEarnings = roundMoney(totalEarnings);
   totalReceived = roundMoney(totalReceived);
 
-  const details = [
-    {
-      id: 'oil',
-      name: 'तेल पिराई',
-      customers: `${catMap.OIL.customers.size} ग्राहक`,
-      weight: `${roundWeight(catMap.OIL.weightKg)} KG`,
-      amount: `₹${formatMoney(catMap.OIL.amount)}`,
-    },
-    {
-      id: 'haldi',
-      name: 'हल्दी पिसाई',
-      customers: `${catMap.MASALA.customers.size} ग्राहक`,
-      weight: `${roundWeight(catMap.MASALA.weightKg)} KG`,
-      amount: `₹${formatMoney(catMap.MASALA.amount)}`,
-    },
-    {
-      id: 'darra',
-      name: 'दर्रा पिसाई',
-      customers: `${catMap.DARRA.customers.size} ग्राहक`,
-      weight: `${roundWeight(catMap.DARRA.weightKg)} KG`,
-      amount: `₹${formatMoney(catMap.DARRA.amount)}`,
-    },
-    {
-      id: 'atta',
-      name: 'आटा पिसाई',
-      customers: `${catMap.WHEAT.customers.size} ग्राहक`,
-      weight: `${roundWeight(catMap.WHEAT.weightKg)} KG`,
-      amount: `₹${formatMoney(catMap.WHEAT.amount)}`,
-    },
-  ];
+  const details = Object.values(catMap).map((cat) => ({
+    id: cat.id,
+    name: cat.name,
+    customers: `${cat.customers.size} ग्राहक`,
+    weight: `${roundWeight(cat.weightKg)} KG`,
+    amount: `₹${formatMoney(cat.amount)}`,
+    rawWeight: roundWeight(cat.weightKg),
+    rawAmount: roundMoney(cat.amount),
+    custCount: cat.customers.size,
+  })).sort((a, b) => {
+    const aActive = (a.rawWeight > 0 || a.custCount > 0 || a.rawAmount > 0);
+    const bActive = (b.rawWeight > 0 || b.custCount > 0 || b.rawAmount > 0);
+    if (aActive && !bActive) return -1;
+    if (!aActive && bActive) return 1;
+    return (b.rawWeight || 0) - (a.rawWeight || 0);
+  });
 
   return ApiResponse.success(res, 200, {
     period,
@@ -702,11 +723,48 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
     }
   }
 
+  // Robust category resolver for all milling types
+  const resolveMillingCategory = (itemType = '', itemLabel = '') => {
+    const t = String(itemType || '').toUpperCase().trim();
+    const l = String(itemLabel || '').toLowerCase().trim();
+
+    if (t === 'DHANIYA' || l.includes('धनिया') || l.includes('dhaniya') || l.includes('coriander')) {
+      return { categoryKey: 'dhaniya', categoryName: 'धनिया पिसाई' };
+    }
+    if (t === 'CHANA_BESAN' || l.includes('चना') || (l.includes('बेसन') && !l.includes('मटर')) || l.includes('chana') || l.includes('besan')) {
+      return { categoryKey: 'chana_besan', categoryName: 'चना बेसन' };
+    }
+    if (t === 'MATAR_BESAN' || l.includes('मटर') || l.includes('matar')) {
+      return { categoryKey: 'matar_besan', categoryName: 'मटर बेसन' };
+    }
+    if (t === 'MAKKA_AATA' || l.includes('मक्का') || l.includes('makka') || l.includes('maize')) {
+      return { categoryKey: 'makka_aata', categoryName: 'मक्का आटा' };
+    }
+    if (t === 'CHAWAL' || l.includes('चावल') || l.includes('धान') || l.includes('chawal') || l.includes('rice')) {
+      return { categoryKey: 'chawal', categoryName: 'चावल पिसाई' };
+    }
+    if (t === 'DARRA' || l.includes('दर्रा') || l.includes('दलिया') || l.includes('दर्दा') || l.includes('darra')) {
+      return { categoryKey: 'darra', categoryName: 'दर्रा पिसाई' };
+    }
+    if (t === 'OIL' || l.includes('तेल') || l.includes('सरसों') || l.includes('oil') || l.includes('mustard')) {
+      return { categoryKey: 'oil', categoryName: 'तेल पिराई' };
+    }
+    if (t === 'MASALA' || l.includes('हल्दी') || l.includes('मिर्च') || l.includes('मसाला') || l.includes('masala') || l.includes('haldi')) {
+      return { categoryKey: 'haldi', categoryName: 'हल्दी पिसाई' };
+    }
+    return { categoryKey: 'atta', categoryName: 'आटा पिसाई' };
+  };
+
   const categoryCounts = {
+    atta: 0,
+    darra: 0,
+    dhaniya: 0,
+    chana_besan: 0,
     oil: 0,
     haldi: 0,
-    darra: 0,
-    atta: 0,
+    matar_besan: 0,
+    makka_aata: 0,
+    chawal: 0,
   };
 
   const customerMap = new Map();
@@ -718,19 +776,7 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
       allCustomers = await Customer.find({}).sort({ lastVisitDate: -1, createdAt: -1 });
     }
     for (const c of allCustomers) {
-      const rawType = (c.lastItemMilled || 'WHEAT').toString().toUpperCase();
-      let categoryKey = 'atta';
-      let categoryName = 'आटा पिसाई';
-      if (rawType.includes('OIL') || rawType.includes('तेल') || rawType.includes('सरसों')) {
-        categoryKey = 'oil';
-        categoryName = 'तेल पिराई';
-      } else if (rawType.includes('MASALA') || rawType.includes('मसाला') || rawType.includes('हल्दी')) {
-        categoryKey = 'haldi';
-        categoryName = 'हल्दी पिसाई';
-      } else if (rawType.includes('DARRA') || rawType.includes('दर्रा') || rawType.includes('दलिया')) {
-        categoryKey = 'darra';
-        categoryName = 'दर्रा पिसाई';
-      }
+      const { categoryKey, categoryName } = resolveMillingCategory(c.itemType, c.lastMilledItem || c.lastItemMilled);
 
       categoryCounts[categoryKey] = (categoryCounts[categoryKey] || 0) + 1;
       customerMap.set(String(c._id), {
@@ -741,6 +787,8 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
         phone: c.phone || '',
         category: categoryName,
         categoryKey,
+        itemType: c.itemType || 'WHEAT',
+        lastMilledItem: c.lastMilledItem || c.lastItemMilled || categoryName,
         weight: `${c.totalWeightMilledKg || 0} KG`,
         amount: (c.pendingBalance || 0) > 0 ? 'बाकी' : 'चुकाया',
         isPending: (c.pendingBalance || 0) > 0,
@@ -757,19 +805,8 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
       const cId = cleanPhone.length >= 10
         ? `ph_${cleanPhone.slice(-10)}`
         : (normName ? `cust_${normName}_${normVill || 'default'}` : String(e.customerId || e._id));
-      const rawType = (e.itemType || 'WHEAT').toUpperCase();
-      let categoryKey = 'atta';
-      let categoryName = 'आटा पिसाई';
-      if (rawType === 'OIL') {
-        categoryKey = 'oil';
-        categoryName = 'तेल पिराई';
-      } else if (rawType === 'MASALA') {
-        categoryKey = 'haldi';
-        categoryName = 'हल्दी पिसाई';
-      } else if (rawType === 'DARRA') {
-        categoryKey = 'darra';
-        categoryName = 'दर्रा पिसाई';
-      }
+      
+      const { categoryKey, categoryName } = resolveMillingCategory(e.itemType, e.itemLabel);
 
       const pAmt = Number(e.pendingAmount) !== undefined && Number(e.pendingAmount) > 0
         ? Number(e.pendingAmount)

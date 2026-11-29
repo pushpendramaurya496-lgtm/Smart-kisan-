@@ -17,6 +17,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
 import { useChakki } from '../context/ChakkiContext';
 import { AuthApiService } from '../services/authApiService';
+import { formatDobInput, getDobPreview } from '../utils/dateFormatter';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const isTablet = SCREEN_WIDTH >= 600;
@@ -24,19 +25,47 @@ const isTablet = SCREEN_WIDTH >= 600;
 const headerScenicImg = require('../../assets/images/language_header_hd.jpg');
 
 export const ResetPinScreen = ({ navigation, route }) => {
-  const { phone = '9876543210', otp = '1234' } = route.params || {};
-  const { t } = useChakki();
+  const { phone: initialPhone = '', otp = '1234' } = route.params || {};
+  const { t, syncLoggedInUser, language } = useChakki();
   const insets = useSafeAreaInsets();
 
+  const [phone, setPhone] = useState(initialPhone);
+  const [dob, setDob] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  const dobPreview = getDobPreview(dob, language);
+
+  const handleDobChange = (text) => {
+    if (errorMsg) setErrorMsg('');
+    const formatted = formatDobInput(text, dob);
+    setDob(formatted);
+  };
+
   const handleResetPin = async () => {
+    const cleanPhone = phone.trim().replace(/\D/g, '');
+    const rawDobDigits = dob.replace(/\D/g, '');
     const cleanNew = newPin.trim().replace(/\D/g, '');
     const cleanConfirm = confirmPin.trim().replace(/\D/g, '');
+
+    if (cleanPhone.length !== 10) {
+      setErrorMsg('कृपया 10 अंकों का सही मोबाइल नंबर दर्ज करें');
+      try {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      } catch (e) {}
+      return;
+    }
+
+    if (!rawDobDigits || rawDobDigits.length < 6) {
+      setErrorMsg('सुरक्षा सत्यापन के लिए अपनी सही जन्म तिथि दर्ज करें (उदा. 18 / 05 / 2005)');
+      try {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      } catch (e) {}
+      return;
+    }
 
     if (cleanNew.length !== 4) {
       setErrorMsg('नया MPIN ठीक 4 अंकों का होना चाहिए');
@@ -62,13 +91,18 @@ export const ResetPinScreen = ({ navigation, route }) => {
     } catch (e) {}
 
     try {
-      const data = await AuthApiService.resetPin(phone, otp, cleanNew);
+      // 1. Reset PIN using DOB verification
+      const cleanDob = dob.replace(/\s+/g, '');
+      const data = await AuthApiService.resetPinWithDob(cleanPhone, cleanDob, cleanNew);
       setLoading(false);
       setSuccessMsg(t('pinSuccessMsg') || 'नया PIN सफलतापूर्वक सेट हो गया!');
 
-      // Save auth token
+      // Save auth token & user
       if (data.token) {
-        await AuthApiService.saveAuthSession(data.token, data.user);
+        await AuthApiService.saveAuthSession(data.token, data.user, cleanPhone);
+        if (syncLoggedInUser) {
+          await syncLoggedInUser(data.user, data.token, cleanPhone);
+        }
       }
 
       try {
@@ -80,7 +114,7 @@ export const ResetPinScreen = ({ navigation, route }) => {
       }, 700);
     } catch (err) {
       setLoading(false);
-      setErrorMsg(err.message || 'PIN बदलने में विफल। पुनः प्रयास करें');
+      setErrorMsg(err.message || 'जन्म तिथि मेल नहीं खा रही है या सर्वर में त्रुटि है');
     }
   };
 
@@ -91,112 +125,171 @@ export const ResetPinScreen = ({ navigation, route }) => {
     >
       <StatusBar style="dark" translucent backgroundColor="transparent" />
 
-      {/* Top Scenic Header */}
-      <View style={styles.headerContainer}>
-        <Image source={headerScenicImg} style={styles.headerImage} resizeMode="cover" />
-      </View>
-
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: Math.max(insets.bottom || 0, 20) + 16 },
-        ]}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          paddingBottom: Math.max(insets.bottom || 0, 20) + 24,
+        }}
       >
-        {/* Back Button */}
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={styles.backButton}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.backButtonText}>← वापस जाएं (Back)</Text>
-        </TouchableOpacity>
+        {/* Top Scenic Header */}
+        <View style={styles.headerContainer}>
+          <Image source={headerScenicImg} style={styles.headerImage} resizeMode="cover" />
+        </View>
 
-        {/* Title & Subtitle */}
-        <Text style={styles.mainTitle}>{t('resetPinTitle') || 'नया सुरक्षा PIN सेट करें'}</Text>
-        <Text style={styles.subtitle}>
-          {t('resetPinSubtitle') || 'अपने खाते के लिए नया 4-अंकीय MPIN बनाएं'}
-        </Text>
+        <View style={styles.scrollContent}>
+          {/* Back Button */}
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            style={styles.backButton}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.backButtonText}>← वापस जाएं (Back)</Text>
+          </TouchableOpacity>
 
-        {/* Phone badge */}
-        <View style={styles.phoneBadge}>
-          <Text style={styles.phoneBadgeText}>
-            🔒 मोबाइल: +91 {phone} (सत्यापित)
+          {/* Title & Subtitle */}
+          <Text style={styles.mainTitle}>{t('resetPinTitle') || 'नया सुरक्षा PIN सेट करें'}</Text>
+          <Text style={styles.subtitle}>
+            {t('resetPinSubtitle') || 'अपने खाते के लिए नया 4-अंकीय MPIN बनाएं'}
           </Text>
-        </View>
 
-        {/* 1. New PIN Input */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>{t('newPinLabel') || 'नया 4-अंकीय PIN'}</Text>
-          <View style={styles.inputWrapper}>
-            <TextInput
-              style={styles.textInput}
-              placeholder={t('newPinPlaceholder') || '4 अंकों का नया पिन'}
-              placeholderTextColor="#94A3B8"
-              keyboardType="number-pad"
-              maxLength={4}
-              secureTextEntry
-              value={newPin}
-              onChangeText={(txt) => {
-                setNewPin(txt);
-                if (errorMsg) setErrorMsg('');
-              }}
-              autoFocus
-            />
-          </View>
-        </View>
-
-        {/* 2. Confirm PIN Input */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>
-            {t('confirmPinLabel') || 'नया PIN दोबारा दर्ज करें'}
-          </Text>
-          <View style={styles.inputWrapper}>
-            <TextInput
-              style={styles.textInput}
-              placeholder={t('confirmPinPlaceholder') || 'वही 4 अंकों का पिन दोबारा डालें'}
-              placeholderTextColor="#94A3B8"
-              keyboardType="number-pad"
-              maxLength={4}
-              secureTextEntry
-              value={confirmPin}
-              onChangeText={(txt) => {
-                setConfirmPin(txt);
-                if (errorMsg) setErrorMsg('');
-              }}
-            />
-          </View>
-        </View>
-
-        {/* Success Message */}
-        {successMsg ? (
-          <View style={styles.successBox}>
-            <Text style={styles.successText}>✅ {successMsg}</Text>
-          </View>
-        ) : null}
-
-        {/* Error Message */}
-        {errorMsg ? (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>⚠️ {errorMsg}</Text>
-          </View>
-        ) : null}
-
-        {/* Action Button */}
-        <TouchableOpacity
-          activeOpacity={0.88}
-          onPress={handleResetPin}
-          disabled={loading}
-          style={[styles.actionButton, loading && styles.actionButtonDisabled]}
-        >
-          {loading ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
-          ) : (
-            <Text style={styles.actionButtonText}>
-              {t('resetPinBtn') || 'नया PIN सहेजें और लॉगिन करें →'}
+          {/* Phone / Security notice */}
+          <View style={styles.phoneBadge}>
+            <Text style={styles.phoneBadgeText}>
+              🔒 पहचान सत्यापन (Security Verification)
             </Text>
-          )}
-        </TouchableOpacity>
+          </View>
+
+          {/* 1. Mobile Number */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>मोबाइल नंबर (Mobile Number)</Text>
+            <View style={styles.inputWrapper}>
+              <TextInput
+                style={[styles.textInput, { letterSpacing: 1.5 }]}
+                placeholder="10 अंकों का मोबाइल नंबर"
+                placeholderTextColor="#94A3B8"
+                keyboardType="phone-pad"
+                maxLength={10}
+                value={phone}
+                onChangeText={(txt) => {
+                  setPhone(txt);
+                  if (errorMsg) setErrorMsg('');
+                }}
+              />
+            </View>
+          </View>
+
+          {/* 2. Date of Birth (DOB) */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>जन्म तिथि (Date of Birth / DOB)</Text>
+            <View style={styles.inputWrapper}>
+              <Text style={{ fontSize: 20, marginRight: 8 }}>📅</Text>
+              <TextInput
+                style={[styles.textInput, { letterSpacing: 2 }]}
+                placeholder="दिन / माह / वर्ष (DD / MM / YYYY)"
+                placeholderTextColor="#94A3B8"
+                keyboardType="number-pad"
+                maxLength={14}
+                value={dob}
+                onChangeText={handleDobChange}
+              />
+              {dob.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setDob('')}
+                  style={styles.clearDobBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Text style={styles.clearDobText}>✕</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* Live Formatted Date Preview Badge */}
+            {dobPreview ? (
+              <View style={styles.dobPreviewCard}>
+                <Text style={styles.dobPreviewText}>
+                  ✅ {dobPreview}
+                </Text>
+              </View>
+            ) : null}
+
+            <Text style={styles.dobHelperText}>
+              💡 सुरक्षा के लिए वही जन्म तिथि डालें जो आपने खाता बनाते समय डाली थी।
+            </Text>
+          </View>
+
+          {/* 3. New PIN Input */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>{t('newPinLabel') || 'नया 4-अंकीय सुरक्षा PIN'}</Text>
+            <View style={styles.inputWrapper}>
+              <TextInput
+                style={styles.textInput}
+                placeholder={t('newPinPlaceholder') || '4 अंकों का नया पिन'}
+                placeholderTextColor="#94A3B8"
+                keyboardType="number-pad"
+                maxLength={4}
+                secureTextEntry
+                value={newPin}
+                onChangeText={(txt) => {
+                  setNewPin(txt);
+                  if (errorMsg) setErrorMsg('');
+                }}
+              />
+            </View>
+          </View>
+
+          {/* 4. Confirm PIN Input */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>
+              {t('confirmPinLabel') || 'नया PIN दोबारा दर्ज करें'}
+            </Text>
+            <View style={styles.inputWrapper}>
+              <TextInput
+                style={styles.textInput}
+                placeholder={t('confirmPinPlaceholder') || 'वही 4 अंकों का पिन दोबारा डालें'}
+                placeholderTextColor="#94A3B8"
+                keyboardType="number-pad"
+                maxLength={4}
+                secureTextEntry
+                value={confirmPin}
+                onChangeText={(txt) => {
+                  setConfirmPin(txt);
+                  if (errorMsg) setErrorMsg('');
+                }}
+              />
+            </View>
+          </View>
+
+          {/* Success Message */}
+          {successMsg ? (
+            <View style={styles.successBox}>
+              <Text style={styles.successText}>✅ {successMsg}</Text>
+            </View>
+          ) : null}
+
+          {/* Error Message */}
+          {errorMsg ? (
+            <View style={styles.errorBox}>
+              <Text style={styles.errorText}>⚠️ {errorMsg}</Text>
+            </View>
+          ) : null}
+
+          {/* Action Button */}
+          <TouchableOpacity
+            activeOpacity={0.88}
+            onPress={handleResetPin}
+            disabled={loading}
+            style={[styles.actionButton, loading && styles.actionButtonDisabled]}
+          >
+            {loading ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <Text style={styles.actionButtonText}>
+                {t('resetPinBtn') || 'नया PIN सहेजें और लॉगिन करें →'}
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -349,6 +442,41 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
     marginBottom: 14,
+  },
+  dobHelperText: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 6,
+    lineHeight: 16,
+  },
+  clearDobBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 6,
+  },
+  clearDobText: {
+    fontSize: 13,
+    color: '#64748B',
+    fontWeight: '900',
+  },
+  dobPreviewCard: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    marginTop: 6,
+    alignSelf: 'flex-start',
+  },
+  dobPreviewText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#065F46',
   },
   successText: {
     fontSize: 13,

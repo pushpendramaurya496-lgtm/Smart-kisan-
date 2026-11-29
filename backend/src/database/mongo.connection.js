@@ -1,5 +1,10 @@
 const mongoose = require('mongoose');
 
+const path = require('path');
+if (!process.env.MONGO_URI) {
+  require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
+}
+
 /**
  * MongoDB Connection Manager with Mongoose
  * Handles initial connection, auto-reconnect, connection events & graceful shutdown.
@@ -8,6 +13,8 @@ const connectDB = async () => {
   const uri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/chakki_smart_ai';
 
   try {
+    const isAtlas = uri.includes('mongodb.net');
+    console.log(`🍃 Connecting to MongoDB (${isAtlas ? 'MongoDB Atlas Cloud' : 'Local MongoDB'})...`);
     const conn = await mongoose.connect(uri, {
       serverSelectionTimeoutMS: 5000, // Timeout after 5s instead of hanging
       autoIndex: process.env.NODE_ENV !== 'production', // Build indexes in development

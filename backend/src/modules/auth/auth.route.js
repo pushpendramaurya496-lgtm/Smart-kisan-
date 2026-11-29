@@ -6,7 +6,9 @@ const {
   completeProfile,
   updateProfile,
   loginWithPIN,
+  registerWithPIN,
   resetPIN,
+  resetPINWithDOB,
   verifyCurrentPIN,
   changePIN,
   getMe,
@@ -207,6 +209,7 @@ router.put('/profile', protect, updateProfile);
  *         description: गलत MPIN या अमान्य विवरण
  */
 router.post('/login-pin', loginWithPIN);
+router.post('/register-pin', registerWithPIN);
 
 /**
  * @swagger
@@ -241,6 +244,7 @@ router.post('/login-pin', loginWithPIN);
  *         description: गलत OTP या अमान्य नया PIN
  */
 router.post('/reset-pin', resetPIN);
+router.post('/reset-pin-dob', resetPINWithDOB);
 
 /**
  * @swagger

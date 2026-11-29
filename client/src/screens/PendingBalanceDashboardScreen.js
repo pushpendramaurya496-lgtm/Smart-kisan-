@@ -100,6 +100,7 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
     todayPendingAmount: 0,
     todayPendingCustomers: 0,
   });
+  const [hasApiData, setHasApiData] = useState(false);
   const [activeFilter, setActiveFilter] = useState('today'); // 'today' | 'week' | 'month'
   const [searchQuery, setSearchQuery] = useState('');
   const [calendarModalVisible, setCalendarModalVisible] = useState(false);
@@ -116,11 +117,12 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
       if (data) {
         setCustomerList(data.customers || []);
         setSummaryStats({
-          totalPendingAmount: data.totalPendingAmount || 0,
-          totalPendingCustomers: data.totalPendingCustomers || 0,
-          todayPendingAmount: data.todayPendingAmount || 0,
-          todayPendingCustomers: data.todayPendingCustomers || 0,
+          totalPendingAmount: Number(data.totalPendingAmount) || 0,
+          totalPendingCustomers: Number(data.totalPendingCustomers) || 0,
+          todayPendingAmount: Number(data.todayPendingAmount) || 0,
+          todayPendingCustomers: Number(data.todayPendingCustomers) || 0,
         });
+        setHasApiData(true);
       }
     } catch (err) {
       console.warn('Real pending dues fetch error:', err.message);
@@ -145,55 +147,23 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
     setRefreshing(false);
   };
 
-  // Resilient live-merged debtor list combining contextCustomers and API data
+  // Resilient debtor list:
+  // When API data is available, customerList from the backend is the authoritative list.
+  // When offline / API data not yet loaded, fallback to context customers with pending balance > 0.
   const map = new Map();
 
-  // 1. Live context customers with pending balance
-  (contextCustomers || [])
-    .filter((c) => (c.pendingBalance || 0) > 0)
-    .forEach((c) => {
+  if (hasApiData && customerList && customerList.length > 0) {
+    // 1. Authoritative API debtors from server
+    customerList.forEach((c) => {
       const key = getCustomerDedupKey(c);
-      const wt = Number(c.totalPisaiKg || c.weightKg || 40);
-      const pend = Number(c.pendingBalance) || 0;
-      const pd = Number(c.paidAmount || c.paid || 0);
-      const tot = Number(c.totalBill || (pend + pd));
-      const ts = getCustomerTimestamp(c);
-      const timeStr = formatArrivalTime(c) || 'आज';
-
-      map.set(key, {
-        id: c.id || c._id,
-        customerId: c.id || c._id,
-        name: c.name || c.customerName,
-        village: c.village || 'ग्राम',
-        phone: c.phone || '',
-        category: c.lastItemMilled || 'गेहूं पिसाई',
-        weight: `${formatCleanNum(wt)} KG`,
-        weightKg: wt,
-        dateLabel: timeStr,
-        periodKey: 'today',
-        totalBill: formatCleanNum(tot),
-        paid: pd,
-        pending: pend,
-        totalOrdersCount: c.totalOrdersCount || (c.history ? c.history.length : 1),
-        history: c.history || [],
-        timestamp: ts,
-        orderIndex: ts,
-      });
-    });
-
-  // 2. Merge backend API customers
-  (customerList || []).forEach((c) => {
-    const key = getCustomerDedupKey(c);
-    const pend = Number(c.pending || c.pendingBalance || 0);
-    if (pend <= 0) return;
-    const existing = map.get(key);
-    const ts = getCustomerTimestamp(c);
-    const timeStr = formatArrivalTime(c) || c.dateLabel || 'आज';
-
-    if (!existing) {
+      const pend = Number(c.pending || c.pendingBalance || 0);
+      if (pend <= 0) return;
       const wt = Number(c.weightKg || parseFloat(c.weight) || 40);
       const pd = Number(c.paid || c.amountPaid || 0);
       const tot = Number(c.totalBill || c.totalAmount || (pend + pd));
+      const ts = getCustomerTimestamp(c);
+      const timeStr = formatArrivalTime(c) || c.dateLabel || 'आज';
+
       map.set(key, {
         ...c,
         id: c.id || c.customerId || c._id,
@@ -205,6 +175,7 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
         weight: c.weight || `${formatCleanNum(wt)} KG`,
         weightKg: wt,
         dateLabel: timeStr,
+        periodKey: c.periodKey || 'today',
         totalBill: formatCleanNum(tot),
         paid: pd,
         pending: pend,
@@ -212,22 +183,41 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
         timestamp: ts,
         orderIndex: ts,
       });
-    } else {
-      const bestTs = Math.max(existing.timestamp || 0, ts || 0);
-      map.set(key, {
-        ...c,
-        ...existing,
-        id: c.id || c.customerId || c._id || existing.id,
-        customerId: c.customerId || c.id || c._id || existing.customerId || existing.id,
-        weightKg: existing.weightKg || c.weightKg,
-        totalBill: existing.totalBill || c.totalBill,
-        totalOrdersCount: existing.totalOrdersCount || c.totalOrdersCount,
-        dateLabel: existing.dateLabel || timeStr,
-        timestamp: bestTs,
-        orderIndex: bestTs,
+    });
+  } else {
+    // 2. Offline fallback: Live context customers with pending balance
+    (contextCustomers || [])
+      .filter((c) => (c.pendingBalance || 0) > 0)
+      .forEach((c) => {
+        const key = getCustomerDedupKey(c);
+        const wt = Number(c.totalPisaiKg || c.weightKg || 40);
+        const pend = Number(c.pendingBalance) || 0;
+        const pd = Number(c.paidAmount || c.paid || 0);
+        const tot = Number(c.totalBill || (pend + pd));
+        const ts = getCustomerTimestamp(c);
+        const timeStr = formatArrivalTime(c) || 'आज';
+
+        map.set(key, {
+          id: c.id || c._id,
+          customerId: c.id || c._id,
+          name: c.name || c.customerName,
+          village: c.village || 'ग्राम',
+          phone: c.phone || '',
+          category: c.lastItemMilled || 'गेहूं पिसाई',
+          weight: `${formatCleanNum(wt)} KG`,
+          weightKg: wt,
+          dateLabel: timeStr,
+          periodKey: 'today',
+          totalBill: formatCleanNum(tot),
+          paid: pd,
+          pending: pend,
+          totalOrdersCount: c.totalOrdersCount || (c.history ? c.history.length : 1),
+          history: c.history || [],
+          timestamp: ts,
+          orderIndex: ts,
+        });
       });
-    }
-  });
+  }
 
   const effectiveCustomerList = Array.from(map.values());
 
@@ -240,24 +230,23 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
   });
   const dynamicPendingSum = effectiveCustomerList.reduce((acc, curr) => acc + (Number(curr.pending) || 0), 0);
 
-  // Calculations for Summary Cards with immediate context fallback
-  const totalPendingAmount = Math.max(
-    Number(summaryStats.totalPendingAmount) || 0,
-    Number(stats?.pendingDebt) || 0,
-    dynamicPendingSum
-  );
-  const totalPendingCustomers = Math.max(
-    Number(summaryStats.totalPendingCustomers) || 0,
-    effectiveCustomerList.length
-  );
-  const todayPendingAmount = Math.max(
-    Number(summaryStats.todayPendingAmount) || 0,
-    dynamicPendingSum
-  );
-  const todayPendingCustomers = Math.max(
-    Number(summaryStats.todayPendingCustomers) || 0,
-    effectiveCustomerList.length
-  );
+  // Calculations for Summary Cards:
+  // When API data or stats is available, strictly use it so it matches HomeScreen 100%!
+  const totalPendingAmount = hasApiData
+    ? Number(summaryStats.totalPendingAmount) || 0
+    : (stats?.pendingDebt !== undefined ? Number(stats.pendingDebt) : dynamicPendingSum);
+
+  const totalPendingCustomers = hasApiData
+    ? Number(summaryStats.totalPendingCustomers) || 0
+    : effectiveCustomerList.length;
+
+  const todayPendingAmount = hasApiData
+    ? Number(summaryStats.todayPendingAmount) || 0
+    : dynamicPendingSum;
+
+  const todayPendingCustomers = hasApiData
+    ? Number(summaryStats.todayPendingCustomers) || 0
+    : effectiveCustomerList.length;
 
   // Filtered customer list
   const filteredCustomers = effectiveCustomerList.filter((item) => {

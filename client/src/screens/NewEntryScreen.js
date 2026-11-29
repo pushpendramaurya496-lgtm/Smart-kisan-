@@ -429,10 +429,12 @@ export const NewEntryScreen = ({ navigation, route }) => {
     const billPayload = {
       customerName: name.trim(),
       village: village.trim(),
+      phone: phone.trim(),
       item: itemLabel,
       weightKg: parseFloat(weightKg),
       ratePerKg: currentRate,
       totalAmount: totalAmount,
+      paidAmount: paidNum,
       pendingAmount: pendingAmount,
       tokenNumber: instantToken,
       date: dateStr,
@@ -495,6 +497,7 @@ export const NewEntryScreen = ({ navigation, route }) => {
       itemType: selectedItem,
       ratePerKg: currentRate,
       amountPaid: paidNum,
+      paymentMethod: 'CASH',
       source: entryMode === 'voice' ? 'VOICE' : 'MANUAL',
     };
 

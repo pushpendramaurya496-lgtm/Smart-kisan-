@@ -25,8 +25,8 @@ import { RateAppScreen } from '../screens/RateAppScreen';
 import { AboutFounderScreen } from '../screens/AboutFounderScreen';
 
 export const AppNavigator = () => {
-  // App starts on the GetStarted Welcome Screen as requested
-  const [history, setHistory] = useState([{ name: 'GetStarted', params: {} }]);
+  // App starts on Language Selection Screen (Hindi & English option at startup)
+  const [history, setHistory] = useState([{ name: 'LanguageSelect', params: {} }]);
 
   const current = history[history.length - 1] || { name: 'Home', params: {} };
 

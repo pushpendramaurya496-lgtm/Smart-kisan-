@@ -63,8 +63,17 @@ const userSchema = new mongoose.Schema(
       type: String, // Hashed 4-digit PIN for quick unlocks
       select: false,
     },
+    dob: {
+      type: String, // Date of Birth for PIN Recovery (DD/MM/YYYY or YYYY-MM-DD)
+      default: '',
+      select: false,
+    },
     otp: {
       code: {
+        type: String,
+        select: false,
+      },
+      sessionInfo: {
         type: String,
         select: false,
       },
@@ -77,6 +86,10 @@ const userSchema = new mongoose.Schema(
         default: 0,
         select: false,
       },
+    },
+    firebaseUid: {
+      type: String,
+      default: '',
     },
     isActive: {
       type: Boolean,

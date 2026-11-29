@@ -8,6 +8,8 @@ const {
   updateProfileSchema,
   loginPinSchema,
   resetPinSchema,
+  registerPinSchema,
+  resetPinDobSchema,
   verifyPinSchema,
   changePinSchema,
 } = require('./auth.validation');
@@ -69,6 +71,20 @@ const loginWithPIN = asyncHandler(async (req, res) => {
 });
 
 /**
+ * 4.1 Register Account with PIN & Date of Birth
+ * POST /api/v1/auth/register-pin
+ */
+const registerWithPIN = asyncHandler(async (req, res) => {
+  const { error, value } = registerPinSchema.validate(req.body);
+  if (error) {
+    return ApiResponse.error(res, 400, error.details[0].message);
+  }
+
+  const result = await AuthService.registerWithPIN(value.phone, value.mpin, value.dob);
+  return ApiResponse.success(res, 201, result, 'खाता और सुरक्षा PIN सफलतापूर्वक बन गया');
+});
+
+/**
  * 5. Reset / Forget PIN with OTP Verification
  * POST /api/v1/auth/reset-pin
  */
@@ -79,6 +95,20 @@ const resetPIN = asyncHandler(async (req, res) => {
   }
 
   const result = await AuthService.resetPIN(value.phone, value.otp, value.newMpin);
+  return ApiResponse.success(res, 200, result, 'नया PIN सफलतापूर्वक सेट कर दिया गया');
+});
+
+/**
+ * 5.3 Reset PIN using Date of Birth (DOB)
+ * POST /api/v1/auth/reset-pin-dob
+ */
+const resetPINWithDOB = asyncHandler(async (req, res) => {
+  const { error, value } = resetPinDobSchema.validate(req.body);
+  if (error) {
+    return ApiResponse.error(res, 400, error.details[0].message);
+  }
+
+  const result = await AuthService.resetPINWithDOB(value.phone, value.dob, value.newMpin);
   return ApiResponse.success(res, 200, result, 'नया PIN सफलतापूर्वक सेट कर दिया गया');
 });
 
@@ -182,7 +212,9 @@ module.exports = {
   completeProfile,
   updateProfile,
   loginWithPIN,
+  registerWithPIN,
   resetPIN,
+  resetPINWithDOB,
   verifyCurrentPIN,
   changePIN,
   getMe,

@@ -21,6 +21,7 @@ import { StorageService } from '../services/storageService';
 import { SpeechService } from '../services/speechService';
 import { useChakki } from '../context/ChakkiContext';
 import { getCustomerTimestamp } from '../utils/customerTimestampHelper';
+import { ChakkiCalendarModal } from '../components/ChakkiCalendarModal';
 
 // Clean number formatting
 const formatCleanNum = (val) => {
@@ -245,6 +246,8 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
 
   // Active time filter tab: 'today' | 'weekly' | 'monthly' | 'all'
   const [activeTab, setActiveTab] = useState('today');
+  const [customDateIso, setCustomDateIso] = useState(null);
+  const [customDateLabel, setCustomDateLabel] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [dbDeliveries, setDbDeliveries] = useState([]);
@@ -254,7 +257,7 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
   const [selectedCalendarFilter, setSelectedCalendarFilter] = useState('today');
 
   // Load real delivery history from backend API and StorageService
-  const loadDeliveryRecords = useCallback(async (tab = activeTab) => {
+  const loadDeliveryRecords = useCallback(async (tab = activeTab, date = customDateIso) => {
     // 1. INSTANT 0ms LOCAL LOAD: Show locally delivered records immediately at top
     const localDelivered = await StorageService.getDeliveredRecords();
     if (Array.isArray(localDelivered) && localDelivered.length > 0) {
@@ -262,7 +265,7 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
     }
 
     try {
-      const res = await DashboardApiService.getDeliveryHistory(tab);
+      const res = await DashboardApiService.getDeliveryHistory(tab, date);
       let list = [];
       if (res && Array.isArray(res.deliveries)) {
         list = [...res.deliveries];
@@ -303,11 +306,39 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
       const fallbackLocal = await StorageService.getDeliveredRecords();
       setDbDeliveries(fallbackLocal || []);
     }
-  }, [activeTab]);
+  }, [activeTab, customDateIso]);
+
+  const handleSelectCalendarDate = (dateObj) => {
+    if (dateObj.period === 'weekly') {
+      setActiveTab('weekly');
+      setCustomDateLabel(null);
+      setCustomDateIso(null);
+      loadDeliveryRecords('weekly', null);
+    } else if (dateObj.period === 'monthly') {
+      setActiveTab('monthly');
+      setCustomDateLabel(null);
+      setCustomDateIso(null);
+      loadDeliveryRecords('monthly', null);
+    } else if (dateObj.period === 'total') {
+      setActiveTab('all');
+      setCustomDateLabel(null);
+      setCustomDateIso(null);
+      loadDeliveryRecords('all', null);
+    } else {
+      setActiveTab('today');
+      setCustomDateLabel(dateObj.dateFormatted);
+      const y = dateObj.year;
+      const m = String(dateObj.month + 1).padStart(2, '0');
+      const d = String(dateObj.day).padStart(2, '0');
+      const iso = `${y}-${m}-${d}`;
+      setCustomDateIso(iso);
+      loadDeliveryRecords('today', iso);
+    }
+  };
 
   useEffect(() => {
-    loadDeliveryRecords(activeTab);
-  }, [loadDeliveryRecords, activeTab]);
+    loadDeliveryRecords(activeTab, customDateIso);
+  }, [loadDeliveryRecords, activeTab, customDateIso]);
 
   // Instant live update whenever any order is delivered across the app
   useEffect(() => {
@@ -358,21 +389,40 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
     const q = searchQuery.trim().toLowerCase();
 
     const matched = allDeliveries.filter((item) => {
-      // 1. Tab period filtering
-      if (activeTab === 'today') {
-        const isToday =
-          item.deliveryTimeStr?.includes('आज') ||
-          item.periodKey === 'today';
-        if (!isToday && activeTab !== 'all') return false;
-      } else if (activeTab === 'weekly') {
-        const isWeekly =
-          item.deliveryTimeStr?.includes('आज') ||
-          item.deliveryTimeStr?.includes('कल') ||
-          item.periodKey === 'today' ||
-          item.periodKey === 'weekly';
-        if (!isWeekly && activeTab !== 'all') return false;
+      // 1. Custom Calendar Date filtering (if picked via Calendar)
+      if (customDateIso) {
+        const itemCreated = String(item.createdAt || item.deliveryTimestamp || item.handoverDate || '');
+        const itemTimeStr = String(item.deliveryTimeStr || '');
+        const dateParts = customDateIso.split('-');
+        const dStrDash = `${dateParts[2]}-${dateParts[1]}-${dateParts[0]}`;
+        const dStrSlash = `${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`;
+        const nowIso = new Date().toISOString().split('T')[0];
+        const isCustomDateToday = customDateIso === nowIso;
+
+        const matchesCustom =
+          itemCreated.includes(customDateIso) ||
+          itemCreated.includes(dStrDash) ||
+          itemCreated.includes(dStrSlash) ||
+          (isCustomDateToday && (itemTimeStr.includes('आज') || item.periodKey === 'today'));
+
+        if (!matchesCustom) return false;
+      } else {
+        // Tab period filtering
+        if (activeTab === 'today') {
+          const isToday =
+            item.deliveryTimeStr?.includes('आज') ||
+            item.periodKey === 'today';
+          if (!isToday && activeTab !== 'all') return false;
+        } else if (activeTab === 'weekly') {
+          const isWeekly =
+            item.deliveryTimeStr?.includes('आज') ||
+            item.deliveryTimeStr?.includes('कल') ||
+            item.periodKey === 'today' ||
+            item.periodKey === 'weekly';
+          if (!isWeekly && activeTab !== 'all') return false;
+        }
+        // 'monthly' and 'all' display all relevant records
       }
-      // 'monthly' and 'all' display all relevant records
 
       // 2. Search query matching (customer name or village)
       if (q) {
@@ -401,6 +451,11 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
       const timeB = getDeliveryTimestamp(b) || 0;
       if (timeA !== timeB) {
         return timeB - timeA; // Highest delivery timestamp at the very top!
+      }
+      const createdA = new Date(a.createdAt || a.handoverDate || 0).getTime();
+      const createdB = new Date(b.createdAt || b.handoverDate || 0).getTime();
+      if (createdA !== createdB) {
+        return createdB - createdA;
       }
       return 0;
     });
@@ -571,7 +626,11 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
         {/* 2. TIME FILTER TABS (Today, Weekly, Monthly, All) */}
         <View style={styles.tabsContainer}>
           {[
-            { key: 'today', label: 'Today', icon: '📅' },
+            {
+              key: 'today',
+              label: customDateLabel ? customDateLabel.split(' ').slice(0, 2).join(' ') : 'Today',
+              icon: '📅',
+            },
             { key: 'weekly', label: 'Weekly' },
             { key: 'monthly', label: 'Monthly' },
             { key: 'all', label: 'All' },
@@ -581,13 +640,22 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
               <TouchableOpacity
                 key={tab.key}
                 style={[styles.tabButton, isSelected && styles.tabButtonSelected]}
-                onPress={() => handleFilterTabPress(tab.key)}
+                onPress={() => {
+                  if (tab.key !== 'today') {
+                    setCustomDateLabel(null);
+                    setCustomDateIso(null);
+                  }
+                  handleFilterTabPress(tab.key);
+                }}
                 activeOpacity={0.8}
               >
                 {isSelected && tab.icon ? (
                   <Text style={styles.tabIcon}>{tab.icon} </Text>
                 ) : null}
-                <Text style={[styles.tabText, isSelected && styles.tabTextSelected]}>
+                <Text
+                  style={[styles.tabText, isSelected && styles.tabTextSelected]}
+                  numberOfLines={1}
+                >
                   {tab.label}
                 </Text>
               </TouchableOpacity>
@@ -605,9 +673,9 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
           {/* Center: "कुल डिलीवरी" */}
           <Text style={styles.summaryTitle}>कुल डिलीवरी</Text>
 
-          {/* Right: Total Customer Count, e.g. "28 ग्राहक" */}
+          {/* Right: Total Customer Count, e.g. "2 ग्राहक" */}
           <Text style={styles.summaryCount}>
-            {Math.max(filteredDeliveries.length, activeTab === 'all' ? 28 : filteredDeliveries.length)} ग्राहक
+            {filteredDeliveries.length} ग्राहक
           </Text>
         </View>
 
@@ -803,52 +871,13 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
         </Modal>
       )}
 
-      {/* 10. MODAL: CALENDAR DATE FILTER MODAL */}
-      <Modal
+      {/* 10. INTERACTIVE VISUAL CALENDAR MODAL */}
+      <ChakkiCalendarModal
         visible={showCalendarModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowCalendarModal(false)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setShowCalendarModal(false)}
-        >
-          <View style={styles.calendarModalBox}>
-            <Text style={styles.calendarModalTitle}>📅 डिलीवरी अवधि चुनें</Text>
-            {[
-              { key: 'today', label: 'आज (Today)' },
-              { key: 'weekly', label: 'इस सप्ताह (This Week)' },
-              { key: 'monthly', label: 'इस महीने (This Month)' },
-              { key: 'all', label: 'सभी रिकॉर्ड (All Time)' },
-            ].map((opt) => (
-              <TouchableOpacity
-                key={opt.key}
-                style={[
-                  styles.calendarOptBtn,
-                  activeTab === opt.key && styles.calendarOptBtnActive,
-                ]}
-                onPress={() => {
-                  setActiveTab(opt.key);
-                  setShowCalendarModal(false);
-                  loadDeliveryRecords(opt.key);
-                }}
-              >
-                <Text
-                  style={[
-                    styles.calendarOptText,
-                    activeTab === opt.key && styles.calendarOptTextActive,
-                  ]}
-                >
-                  {opt.label}
-                </Text>
-                {activeTab === opt.key && <Text style={styles.calendarOptCheck}>✓</Text>}
-              </TouchableOpacity>
-            ))}
-          </View>
-        </TouchableOpacity>
-      </Modal>
+        onClose={() => setShowCalendarModal(false)}
+        onSelectDate={handleSelectCalendarDate}
+        initialPeriod={activeTab}
+      />
 
       {/* 11. MODAL: VOICE SEARCH */}
       <Modal

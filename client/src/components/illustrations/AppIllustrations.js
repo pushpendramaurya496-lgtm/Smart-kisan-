@@ -36,15 +36,19 @@ export const WheatLogo = ({ size = 52 }) => (
 );
 
 // 2. Farmer Profile Photo with Clean Border (HD)
-export const FarmerAvatar = ({ size = 46, imageUri = null }) => (
-  <View style={[styles.avatarWrapper, { width: size, height: size, borderRadius: size / 2 }]}>
-    <Image
-      source={imageUri ? { uri: imageUri } : farmerProfileImg}
-      style={{ width: size, height: size, borderRadius: size / 2 }}
-      resizeMode="cover"
-    />
-  </View>
-);
+export const FarmerAvatar = ({ size = 46, imageUri = null }) => {
+  const [loadError, setLoadError] = React.useState(false);
+  return (
+    <View style={[styles.avatarWrapper, { width: size, height: size, borderRadius: size / 2 }]}>
+      <Image
+        source={!loadError && imageUri ? { uri: imageUri } : farmerProfileImg}
+        onError={() => setLoadError(true)}
+        style={{ width: size, height: size, borderRadius: size / 2 }}
+        resizeMode="cover"
+      />
+    </View>
+  );
+};
 export const OwnerAvatar = FarmerAvatar;
 
 // 3. 3D Jute Sack Filled with Wheat for Earnings Card (HD)

@@ -380,6 +380,7 @@ export const PickupDeliveryScreen = ({ navigation }) => {
       const wt = c.lastMilledWeight || last.weight || last.weightKg || c.totalPisaiKg || 0;
       const rate = c.ratePerKg || last.rate || 3.5;
       const totAmt = c.totalAmount || last.total || last.totalAmount || (wt > 0 ? wt * rate : 0) || c.pendingBalance || 0;
+      const paidAmt = c.amountPaid !== undefined ? Number(c.amountPaid) : (last.amountPaid !== undefined ? Number(last.amountPaid) : (totAmt > (c.pendingBalance || 0) ? Math.round((totAmt - (c.pendingBalance || 0)) * 100) / 100 : 0));
 
       map.set(key, {
         id: c.id || c._id,
@@ -391,6 +392,7 @@ export const PickupDeliveryScreen = ({ navigation }) => {
         weightKg: wt,
         ratePerKg: rate,
         totalAmount: totAmt,
+        amountPaid: paidAmt,
         pendingBalance: c.pendingBalance || 0,
         isPending: (c.pendingBalance || 0) > 0,
         lastMilledItem: c.lastItemMilled || last.itemLabel || last.item || 'गेहूं पिसाई',
@@ -415,6 +417,7 @@ export const PickupDeliveryScreen = ({ navigation }) => {
       const wt = c.weightKg || c.totalPisaiKg || (parseInt(c.weight) || 0);
       const rate = c.ratePerKg || 3.5;
       const totAmt = c.totalAmount || (wt > 0 ? wt * rate : 0) || c.pendingBalance || 0;
+      const paidAmt = c.amountPaid !== undefined ? Number(c.amountPaid) : (c.history && c.history[0]?.amountPaid !== undefined ? Number(c.history[0].amountPaid) : (totAmt > (c.pendingBalance || 0) ? Math.round((totAmt - (c.pendingBalance || 0)) * 100) / 100 : 0));
 
       if (!existing) {
         map.set(key, {
@@ -427,6 +430,7 @@ export const PickupDeliveryScreen = ({ navigation }) => {
           weightKg: wt,
           ratePerKg: rate,
           totalAmount: totAmt,
+          amountPaid: paidAmt,
           pendingBalance: c.pendingBalance || 0,
           isPending: (c.pendingBalance || 0) > 0 || c.isPending,
           lastMilledItem: c.lastMilledItem || c.category || 'गेहूं पिसाई',
@@ -451,6 +455,7 @@ export const PickupDeliveryScreen = ({ navigation }) => {
           weightKg: existing.weightKg || wt,
           ratePerKg: existing.ratePerKg || rate,
           totalAmount: existing.totalAmount || totAmt,
+          amountPaid: (existing.amountPaid !== undefined && existing.amountPaid > 0) ? existing.amountPaid : paidAmt,
           lastMilledItem: existing.lastMilledItem || c.lastMilledItem || c.category || 'गेहूं पिसाई',
           timeStr: existing.timeStr || timeStr || 'आज',
           timestamp: bestTs,
@@ -461,17 +466,19 @@ export const PickupDeliveryScreen = ({ navigation }) => {
 
     const result = Array.from(map.values());
 
-    // Sort by arrival sequence: First-come first-served (जो ग्राहक पहले आया वो सबसे ऊपर क्रमानुसार #1, #2...)
+    // Sort by latest arrival sequence: सबसे नई एंट्री सबसे ऊपर (Newest Entry at Top #1)
     result.sort((a, b) => {
+      const timeA = a.timestamp || getCustomerTimestamp(a) || 0;
+      const timeB = b.timestamp || getCustomerTimestamp(b) || 0;
+      if (timeA && timeB && timeA !== timeB) {
+        return timeB - timeA; // Newest timestamp at the very top!
+      }
       const tokA = a.tokenNumber ? parseInt(a.tokenNumber, 10) : NaN;
       const tokB = b.tokenNumber ? parseInt(b.tokenNumber, 10) : NaN;
       if (!isNaN(tokA) && !isNaN(tokB) && tokA !== tokB) {
-        return tokA - tokB;
+        return tokB - tokA; // Higher / latest token at top!
       }
-      const timeA = a.timestamp || getCustomerTimestamp(a) || 0;
-      const timeB = b.timestamp || getCustomerTimestamp(b) || 0;
-      if (timeA && timeB && timeA !== timeB) return timeA - timeB;
-      return (a.orderIndex || 0) - (b.orderIndex || 0);
+      return (b.orderIndex || 0) - (a.orderIndex || 0);
     });
 
     return result;
@@ -657,6 +664,66 @@ export const PickupDeliveryScreen = ({ navigation }) => {
     SpeechService.speak(`${custName} का माल सुपुर्द कर दिया गया है।`);
   };
 
+  // Handle viewing bill receipt (User request: "रसीद देखना है तो कैसे देखेंगे ऐड करो और कितना पैसा जमा किया है ये भी रसीद में रहे")
+  const handleViewReceipt = (customer) => {
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch (e) { }
+
+    const weightVal = Number(customer.weightKg || customer.totalPisaiKg || customer.weight || 0);
+    const rateVal = Number(customer.ratePerKg || customer.rate || 3.5);
+    const pendingVal = Number(customer.pendingBalance !== undefined ? customer.pendingBalance : (customer.pendingAmount || 0));
+
+    let totalVal = Number(
+      customer.totalAmount ||
+      customer.total ||
+      (customer.history && customer.history[0]?.total) ||
+      (customer.history && customer.history[0]?.totalAmount) ||
+      0
+    );
+    if (!totalVal) {
+      if (weightVal > 0 && rateVal > 0) {
+        totalVal = Math.round(weightVal * rateVal * 100) / 100;
+      } else {
+        totalVal = pendingVal;
+      }
+    }
+
+    let paidVal = 0;
+    if (customer.amountPaid !== undefined && customer.amountPaid !== null) {
+      paidVal = Number(customer.amountPaid);
+    } else if (customer.paidAmount !== undefined && customer.paidAmount !== null) {
+      paidVal = Number(customer.paidAmount);
+    } else if (customer.history && customer.history[0]?.amountPaid !== undefined) {
+      paidVal = Number(customer.history[0].amountPaid);
+    } else {
+      paidVal = Math.max(0, Math.round((totalVal - pendingVal) * 100) / 100);
+    }
+
+    if (totalVal < paidVal + pendingVal && (paidVal + pendingVal) > 0) {
+      totalVal = Math.round((paidVal + pendingVal) * 100) / 100;
+    }
+
+    const crop = getCropDisplay(customer);
+    const itemLabel = customer.lastMilledItem || customer.lastItemMilled || crop?.label || 'गेहूं पिसाई';
+
+    navigation.navigate('BillPrint', {
+      customer,
+      customerId: customer.id || customer._id || customer.customerId,
+      customerName: customer.name || customer.customerName || 'ग्राहक',
+      village: customer.village || '',
+      phone: customer.phone || '',
+      item: itemLabel,
+      weightKg: weightVal,
+      ratePerKg: rateVal,
+      totalAmount: totalVal,
+      paidAmount: paidVal,
+      pendingAmount: pendingVal,
+      status: pendingVal > 0 ? 'भुगतान बाकी' : 'भुगतान चुकता',
+      date: customer.date || (customer.createdAt ? new Date(customer.createdAt).toLocaleDateString('en-GB').replace(/\//g, '-') : undefined),
+    });
+  };
+
   // Render individual customer card
   const renderCustomerItem = ({ item: customer, index }) => {
     const avatarStyle = getAvatarStyle(customer, index);
@@ -756,20 +823,20 @@ export const PickupDeliveryScreen = ({ navigation }) => {
             ) : null}
           </View>
 
-          {/* Right Action: Date + Handover button */}
+          {/* Right Action: Date + View Receipt Button */}
           <View style={styles.bottomRowRightAction}>
             <Text style={styles.dateLabelText}>
               📅 {customer.timeStr || (customer.createdAt ? new Date(customer.createdAt).toLocaleDateString('hi-IN', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-') : 'आज')}
             </Text>
             <TouchableOpacity
-              style={styles.cardDeliverBtn}
+              style={styles.cardReceiptBtn}
               onPress={(e) => {
                 e.stopPropagation();
-                handleDeliverOrder(customer);
+                handleViewReceipt(customer);
               }}
               activeOpacity={0.8}
             >
-              <Text style={styles.cardDeliverBtnText}>📦 माल दें</Text>
+              <Text style={styles.cardReceiptBtnText}>🧾 रसीद देखें</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -798,19 +865,14 @@ export const PickupDeliveryScreen = ({ navigation }) => {
     </View>
   );
 
-  // Calculate live, non-zero counters for top cards (Always updated!)
-  const totalCustomersCount = Math.max(
-    Number(stats?.totalCustomers) || 0,
-    effectiveCustomerList.length,
-    (contextCustomers || []).length
-  );
+  // Calculate live counters for top cards matching HomeScreen
+  const totalCustomersCount = stats?.totalCustomers !== undefined
+    ? Number(stats.totalCustomers)
+    : effectiveCustomerList.length;
 
-  const todayEntriesCount = Math.max(
-    Number(stats?.todayAdded) || 0,
-    Number(stats?.todayEntries) || 0,
-    effectiveCustomerList.length,
-    (contextCustomers || []).length
-  );
+  const todayEntriesCount = stats?.todayAdded !== undefined
+    ? Number(stats.todayAdded)
+    : (stats?.todayEntries !== undefined ? Number(stats.todayEntries) : effectiveCustomerList.length);
 
   return (
     <View style={styles.container}>
@@ -1077,16 +1139,7 @@ export const PickupDeliveryScreen = ({ navigation }) => {
                   onPress={() => {
                     const cust = selectedCustomer;
                     setSelectedCustomer(null);
-                    navigation.navigate('BillPrint', {
-                      customerName: cust.name,
-                      village: cust.village || 'रामपुर',
-                      item: 'गेहूं (पिसाई)',
-                      weightKg: cust.weightKg || 25,
-                      ratePerKg: 4,
-                      totalAmount: (cust.weightKg || 25) * 4,
-                      pendingAmount: cust.pendingBalance || 0,
-                      status: cust.pendingBalance > 0 ? 'भुगतान बाकी' : 'भुगतान चुकता',
-                    });
+                    handleViewReceipt(cust);
                   }}
                 >
                   <Text style={styles.secondaryBillBtnText}>🧾 बिल रसीद देखें</Text>
@@ -1872,6 +1925,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  cardReceiptBtn: {
+    backgroundColor: '#006B3C',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    elevation: 2,
+    shadowColor: '#006B3C',
+    shadowOpacity: 0.25,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+  },
+  cardReceiptBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.2,
   },
   cardDeliverBtn: {
     backgroundColor: '#0F5132',

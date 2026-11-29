@@ -84,7 +84,136 @@ export const AboutFounderScreen = ({ navigation }) => {
         ]}
       >
         {/* ====================================================== */}
-        {/* FOUNDER 1: ANISH MAURYA (GLASSES & BLUE SUIT)          */}
+        {/* FOUNDER 1: ASHUTOSH MISHRA (STYLISH HAIR & GREY BLAZER) */}
+        {/* ====================================================== */}
+        <View style={styles.founderBlock}>
+          {/* Hero Gradient Card */}
+          <LinearGradient
+            colors={['#0B2559', '#083E9E', '#005CE6']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.heroCardGradient}
+          >
+            <View style={styles.heroRow}>
+              {/* Left: HD Portrait */}
+              <View style={styles.portraitContainer}>
+                <Image
+                  source={ashutoshMishraImg}
+                  style={styles.portraitImg}
+                  resizeMode="cover"
+                />
+              </View>
+
+              {/* Right: Info */}
+              <View style={styles.heroInfoCol}>
+                <View style={styles.aiBadgeRow}>
+                  <View style={styles.aiBadgeBox}>
+                    <Text style={styles.aiBadgeText}>AI</Text>
+                  </View>
+                </View>
+
+                <Text style={styles.founderNameText}>Ashutosh Mishra</Text>
+
+                <View style={styles.founderPill}>
+                  <Text style={styles.crownEmoji}>👑</Text>
+                  <Text style={styles.founderPillText}>Founder</Text>
+                </View>
+
+                <View style={styles.roleRow}>
+                  <Text style={styles.roleIcon}>⚙️</Text>
+                  <Text style={styles.roleText}>Engineer | Data Analyst</Text>
+                </View>
+              </View>
+            </View>
+          </LinearGradient>
+
+          {/* White Card: Bio & Details for Ashutosh Mishra */}
+          <View style={styles.detailsCardWhite}>
+            <View style={styles.sectionTitleRow}>
+              <View style={styles.sectionIconBox}>
+                <Text style={styles.sectionIconText}>👤</Text>
+              </View>
+              <View>
+                <Text style={styles.sectionTitle}>
+                  {isHindi ? 'परिचय • Ashutosh Mishra' : 'About Ashutosh Mishra'}
+                </Text>
+                <View style={styles.blueBar} />
+              </View>
+            </View>
+
+            <Text style={styles.bioText}>
+              <Text style={styles.boldText}>Ashutosh Mishra</Text> is an Engineer and{' '}
+              <Text style={styles.highlightText}>Data Analyst</Text>, passionate about
+              technology, innovation, and digital solutions. He is the Founder of this{' '}
+              <Text style={styles.highlightText}>Aata Chakki</Text> platform, dedicated to building
+              innovative solutions with the power of{' '}
+              <Text style={styles.highlightText}>Technology and AI</Text>.
+            </Text>
+
+            {/* 6 Grid items */}
+            <View style={styles.gridContainer}>
+              <View style={styles.gridCard}>
+                <Text style={styles.gridIcon}>👤</Text>
+                <View style={styles.gridCol}>
+                  <Text style={styles.gridLabel}>Name</Text>
+                  <Text style={styles.gridVal}>Ashutosh Mishra</Text>
+                </View>
+              </View>
+
+              <View style={styles.gridCard}>
+                <Text style={styles.gridIcon}>⭐</Text>
+                <View style={styles.gridCol}>
+                  <Text style={styles.gridLabel}>Designation</Text>
+                  <Text style={styles.gridVal}>Founder</Text>
+                </View>
+              </View>
+
+              <View style={styles.gridCard}>
+                <Text style={styles.gridIcon}>🎓</Text>
+                <View style={styles.gridCol}>
+                  <Text style={styles.gridLabel}>Profession</Text>
+                  <Text style={styles.gridVal}>Engineer</Text>
+                </View>
+              </View>
+
+              <View style={styles.gridCard}>
+                <Text style={styles.gridIcon}>📈</Text>
+                <View style={styles.gridCol}>
+                  <Text style={styles.gridLabel}>Specialization</Text>
+                  <Text style={styles.gridVal}>Data Analytics</Text>
+                </View>
+              </View>
+
+              <View style={styles.gridCard}>
+                <Text style={styles.gridIcon}>🏢</Text>
+                <View style={styles.gridCol}>
+                  <Text style={styles.gridLabel}>Platform</Text>
+                  <Text style={styles.gridVal}>Chakki Smart AI</Text>
+                </View>
+              </View>
+
+              <View style={styles.gridCard}>
+                <Text style={styles.gridIcon}>🔲</Text>
+                <View style={styles.gridCol}>
+                  <Text style={styles.gridLabel}>Focus</Text>
+                  <Text style={styles.gridVal}>Technology & AI</Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* Divider Between Founders */}
+        <View style={styles.founderDividerRow}>
+          <View style={styles.dividerLine} />
+          <View style={styles.dividerBadge}>
+            <Text style={styles.dividerBadgeText}>✦ CO-LEADERSHIP ✦</Text>
+          </View>
+          <View style={styles.dividerLine} />
+        </View>
+
+        {/* ====================================================== */}
+        {/* FOUNDER 2: ANISH MAURYA (GLASSES & BLUE SUIT)          */}
         {/* ====================================================== */}
         <View style={styles.founderBlock}>
           {/* Hero Gradient Card */}
@@ -198,135 +327,6 @@ export const AboutFounderScreen = ({ navigation }) => {
                 <View style={styles.gridCol}>
                   <Text style={styles.gridLabel}>Works At</Text>
                   <Text style={styles.gridVal}>Supernova</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>🔲</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Focus</Text>
-                  <Text style={styles.gridVal}>Technology & AI</Text>
-                </View>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        {/* Divider Between Founders */}
-        <View style={styles.founderDividerRow}>
-          <View style={styles.dividerLine} />
-          <View style={styles.dividerBadge}>
-            <Text style={styles.dividerBadgeText}>✦ CO-LEADERSHIP ✦</Text>
-          </View>
-          <View style={styles.dividerLine} />
-        </View>
-
-        {/* ====================================================== */}
-        {/* FOUNDER 2: ASHUTOSH MISHRA (STYLISH HAIR & GREY BLAZER) */}
-        {/* ====================================================== */}
-        <View style={styles.founderBlock}>
-          {/* Hero Gradient Card */}
-          <LinearGradient
-            colors={['#0B2559', '#083E9E', '#005CE6']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.heroCardGradient}
-          >
-            <View style={styles.heroRow}>
-              {/* Left: HD Portrait */}
-              <View style={styles.portraitContainer}>
-                <Image
-                  source={ashutoshMishraImg}
-                  style={styles.portraitImg}
-                  resizeMode="cover"
-                />
-              </View>
-
-              {/* Right: Info */}
-              <View style={styles.heroInfoCol}>
-                <View style={styles.aiBadgeRow}>
-                  <View style={styles.aiBadgeBox}>
-                    <Text style={styles.aiBadgeText}>AI</Text>
-                  </View>
-                </View>
-
-                <Text style={styles.founderNameText}>Ashutosh Mishra</Text>
-
-                <View style={styles.founderPill}>
-                  <Text style={styles.crownEmoji}>👑</Text>
-                  <Text style={styles.founderPillText}>Founder</Text>
-                </View>
-
-                <View style={styles.roleRow}>
-                  <Text style={styles.roleIcon}>⚙️</Text>
-                  <Text style={styles.roleText}>Engineer | Data Analyst</Text>
-                </View>
-              </View>
-            </View>
-          </LinearGradient>
-
-          {/* White Card: Bio & Details for Ashutosh Mishra */}
-          <View style={styles.detailsCardWhite}>
-            <View style={styles.sectionTitleRow}>
-              <View style={styles.sectionIconBox}>
-                <Text style={styles.sectionIconText}>👤</Text>
-              </View>
-              <View>
-                <Text style={styles.sectionTitle}>
-                  {isHindi ? 'परिचय • Ashutosh Mishra' : 'About Ashutosh Mishra'}
-                </Text>
-                <View style={styles.blueBar} />
-              </View>
-            </View>
-
-            <Text style={styles.bioText}>
-              <Text style={styles.boldText}>Ashutosh Mishra</Text> is an Engineer and{' '}
-              <Text style={styles.highlightText}>Data Analyst</Text>, passionate about
-              technology, innovation, and digital solutions. He is the Founder of this{' '}
-              <Text style={styles.highlightText}>Aata Chakki</Text> platform, dedicated to building
-              innovative solutions with the power of{' '}
-              <Text style={styles.highlightText}>Technology and AI</Text>.
-            </Text>
-
-            {/* 6 Grid items */}
-            <View style={styles.gridContainer}>
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>👤</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Name</Text>
-                  <Text style={styles.gridVal}>Ashutosh Mishra</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>⭐</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Designation</Text>
-                  <Text style={styles.gridVal}>Founder</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>🎓</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Profession</Text>
-                  <Text style={styles.gridVal}>Engineer</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>📈</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Specialization</Text>
-                  <Text style={styles.gridVal}>Data Analytics</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>🏢</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Platform</Text>
-                  <Text style={styles.gridVal}>Chakki Smart AI</Text>
                 </View>
               </View>
 

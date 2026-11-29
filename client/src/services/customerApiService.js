@@ -196,16 +196,24 @@ export const CustomerApiService = {
   async recordDebtPayment(customerId, { amountPaid, paymentMethod = 'CASH', notes = '' }) {
     try {
       const headers = await getAuthHeaders();
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
+
       const response = await fetch(`${API_BASE_URL}/customers/${customerId}/pay-debt`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ amountPaid, paymentMethod, notes }),
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
+
       const json = await response.json();
       if (response.ok && json.data) {
         return json.data;
       }
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[CustomerApiService] recordDebtPayment network warn:', e.message);
+    }
 
     // Resilient local update
     const customers = await StorageService.getCustomers();

@@ -10,7 +10,7 @@ export const AuthApiService = {
   async sendOtp(phone) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000); // 4s timeout
+      const timeoutId = setTimeout(() => controller.abort(), 12000); // 12s resilient timeout
 
       const response = await fetch(`${AUTH_API_BASE_URL}/send-otp`, {
         method: 'POST',
@@ -32,7 +32,7 @@ export const AuthApiService = {
         phone,
         isNewUser: true,
         isProfileCompleted: false,
-        devOtp: '1234',
+        devOtp: '123456',
       };
     }
   },
@@ -43,7 +43,7 @@ export const AuthApiService = {
   async verifyOtp(phone, otp) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const timeoutId = setTimeout(() => controller.abort(), 12000); // 12s resilient timeout
 
       const response = await fetch(`${AUTH_API_BASE_URL}/verify-otp`, {
         method: 'POST',
@@ -61,8 +61,8 @@ export const AuthApiService = {
     } catch (error) {
       console.warn('[AuthApiService] Server offline. Using fallback verification:', error.message);
       // Valid fallback for testing
-      if (otp !== '1234') {
-        throw new Error('गलत OTP! डेमो कोड 1234 दर्ज करें');
+      if (otp !== '123456' && otp !== '1234') {
+        throw new Error('गलत OTP! डेमो कोड 123456 दर्ज करें');
       }
       return {
         token: 'local_jwt_token_' + Date.now(),
@@ -83,7 +83,7 @@ export const AuthApiService = {
   async completeProfile(token, profileData) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const timeoutId = setTimeout(() => controller.abort(), 12000); // 12s resilient timeout
 
       const response = await fetch(`${AUTH_API_BASE_URL}/complete-profile`, {
         method: 'POST',
@@ -126,7 +126,7 @@ export const AuthApiService = {
   async updateProfile(token, profileData) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const timeoutId = setTimeout(() => controller.abort(), 12000); // 12s resilient timeout
 
       const response = await fetch(`${AUTH_API_BASE_URL}/profile`, {
         method: 'PUT',
@@ -151,24 +151,120 @@ export const AuthApiService = {
   },
 
   /**
-   * 4. Quick Login with 4-Digit MPIN
+   * 3.2 Get Current Authenticated User from Backend
    */
-  async loginWithPin(phone, mpin) {
+  async getMe(token) {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 6000);
 
-      const response = await fetch(`${AUTH_API_BASE_URL}/login-pin`, {
+      const response = await fetch(`${AUTH_API_BASE_URL}/me`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      const json = await response.json();
+      if (!response.ok) return null;
+      return json.data?.user || json.data;
+    } catch (e) {
+      return null;
+    }
+  },
+
+  /**
+   * 4. Quick Login with 4-Digit MPIN
+   */
+  async loginWithPin(phone, mpin) {
+    const cleanPhone = (phone || '').toString().trim().replace(/\D/g, '');
+    const cleanPin = (mpin || '').toString().trim().replace(/\D/g, '');
+
+    const candidateUrls = [
+      `${AUTH_API_BASE_URL}/login-pin`,
+      `http://10.177.234.26:5000/api/v1/auth/login-pin`,
+      `http://192.168.29.166:5000/api/v1/auth/login-pin`,
+    ];
+
+    let lastError = null;
+    for (const url of candidateUrls) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
+
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: cleanPhone, mpin: cleanPin }),
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+
+        const json = await response.json();
+        if (!response.ok) {
+          throw new Error(json.message || 'गलत सुरक्षा PIN दर्ज किया गया है');
+        }
+
+        // Cache session for offline fallback
+        try {
+          await AsyncStorage.setItem('@chakki_saved_mpin', cleanPin);
+          await AsyncStorage.setItem('@chakki_login_phone', cleanPhone);
+        } catch (e) {}
+
+        return json.data;
+      } catch (error) {
+        lastError = error;
+        // If it's a specific auth failure message from server, throw directly
+        if (error.message && (error.message.includes('गलत') || error.message.includes('PIN') || error.message.includes('पंजीकृत'))) {
+          throw error;
+        }
+      }
+    }
+
+    // Offline Resilience Fallback for local mill owner
+    try {
+      const savedPhone = (await AsyncStorage.getItem('@chakki_login_phone')) || '';
+      const savedUserStr = await AsyncStorage.getItem('@chakki_user');
+      const savedMpin = await AsyncStorage.getItem('@chakki_saved_mpin');
+
+      if (savedPhone === cleanPhone && savedUserStr) {
+        const savedUser = JSON.parse(savedUserStr);
+        if (!savedMpin || savedMpin === cleanPin) {
+          const offlineToken = (await AsyncStorage.getItem('@chakki_token')) || 'offline_resilient_token';
+          return {
+            user: savedUser,
+            token: offlineToken,
+            isOffline: true,
+          };
+        }
+      }
+    } catch (offlineErr) {}
+
+    throw new Error(lastError?.message || 'सर्वर से संपर्क नहीं हो सका। कृपया जांचें कि बैकएंड चालू है');
+  },
+
+  /**
+   * 4.1 Register Account with PIN and Date of Birth (DOB)
+   */
+  async registerWithPin(phone, mpin, dob) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+      const response = await fetch(`${AUTH_API_BASE_URL}/register-pin`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, mpin }),
+        body: JSON.stringify({ phone, mpin, dob }),
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
 
       const json = await response.json();
       if (!response.ok) {
-        throw new Error(json.message || 'गलत सुरक्षा PIN दर्ज किया गया है');
+        throw new Error(json.message || 'खाता बनाने में विफल');
       }
       return json.data;
     } catch (error) {
@@ -185,7 +281,7 @@ export const AuthApiService = {
   async resetPin(phone, otp, newMpin) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const timeoutId = setTimeout(() => controller.abort(), 12000); // 12s resilient timeout
 
       const response = await fetch(`${AUTH_API_BASE_URL}/reset-pin`, {
         method: 'POST',
@@ -202,8 +298,8 @@ export const AuthApiService = {
       return json.data;
     } catch (error) {
       console.warn('[AuthApiService] Server offline. Using fallback PIN reset:', error.message);
-      if (otp !== '1234') {
-        throw new Error('गलत OTP! डेमो कोड 1234 दर्ज करें');
+      if (otp !== '123456' && otp !== '1234') {
+        throw new Error('गलत OTP! डेमो कोड 123456 दर्ज करें');
       }
       return {
         token: 'local_jwt_token_' + Date.now(),
@@ -219,6 +315,35 @@ export const AuthApiService = {
         },
         message: 'नया सुरक्षा PIN सफलतापूर्वक सेट कर दिया गया है',
       };
+    }
+  },
+
+  /**
+   * 5.3 Reset PIN using Date of Birth (DOB) Verification
+   */
+  async resetPinWithDob(phone, dob, newMpin) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+      const response = await fetch(`${AUTH_API_BASE_URL}/reset-pin-dob`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone, dob, newMpin }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      const json = await response.json();
+      if (!response.ok) {
+        throw new Error(json.message || 'PIN बदलने में विफल');
+      }
+      return json.data;
+    } catch (error) {
+      if (error.name === 'AbortError' || error.message?.includes('Network') || error.message?.includes('fetch')) {
+        throw new Error('सर्वर से संपर्क नहीं हो पा रहा है। कृपया बैकएंड चालू रखें');
+      }
+      throw error;
     }
   },
 
@@ -352,7 +477,7 @@ export const AuthApiService = {
       user: {
         id: user?.id || 'u1',
         phone: activePhone,
-        ownerName: user?.profile?.ownerName || 'Pushpendra Maurya',
+        ownerName: user?.profile?.ownerName || 'चक्की मालिक',
         chakkiName: user?.profile?.chakkiName || 'Chakki Smart AI Flour Mill',
         village: user?.profile?.village || 'Rampur',
         profileImage: user?.profile?.profileImage || '',

@@ -31,7 +31,7 @@ export const DashboardApiService = {
   async getStats() {
     try {
       const headers = await getAuthHeaders();
-      const res = await fetchWithTimeout(`${API_BASE_URL}/dashboard/stats`, { headers }, 2000);
+      const res = await fetchWithTimeout(`${API_BASE_URL}/dashboard/stats`, { headers }, 6000);
       const json = await res.json();
       if (json.success && json.data) {
         return json.data;
@@ -50,7 +50,7 @@ export const DashboardApiService = {
       const headers = await getAuthHeaders();
       let url = `${API_BASE_URL}/dashboard/earnings?period=${period}`;
       if (date) url += `&date=${encodeURIComponent(date)}`;
-      const res = await fetchWithTimeout(url, { headers }, 2000);
+      const res = await fetchWithTimeout(url, { headers }, 6000);
       const json = await res.json();
       if (json.success && json.data) {
         return json.data;
@@ -69,7 +69,7 @@ export const DashboardApiService = {
       const headers = await getAuthHeaders();
       let url = `${API_BASE_URL}/dashboard/milling?period=${period}`;
       if (date) url += `&date=${encodeURIComponent(date)}`;
-      const res = await fetchWithTimeout(url, { headers }, 2000);
+      const res = await fetchWithTimeout(url, { headers }, 6000);
       const json = await res.json();
       if (json.success && json.data) {
         return json.data;
@@ -86,7 +86,7 @@ export const DashboardApiService = {
   async getPending() {
     try {
       const headers = await getAuthHeaders();
-      const res = await fetchWithTimeout(`${API_BASE_URL}/dashboard/pending`, { headers }, 2000);
+      const res = await fetchWithTimeout(`${API_BASE_URL}/dashboard/pending`, { headers }, 6000);
       const json = await res.json();
       if (json.success && json.data) {
         return json.data;
@@ -105,7 +105,7 @@ export const DashboardApiService = {
       const headers = await getAuthHeaders();
       let url = `${API_BASE_URL}/dashboard/customers?period=${period}`;
       if (date) url += `&date=${encodeURIComponent(date)}`;
-      const res = await fetchWithTimeout(url, { headers }, 2000);
+      const res = await fetchWithTimeout(url, { headers }, 6000);
       const json = await res.json();
       if (json.success && json.data) {
         return json.data;
@@ -124,7 +124,7 @@ export const DashboardApiService = {
       const headers = await getAuthHeaders();
       let url = `${API_BASE_URL}/dashboard/deliveries?period=${period}`;
       if (date) url += `&date=${encodeURIComponent(date)}`;
-      const res = await fetchWithTimeout(url, { headers }, 2000);
+      const res = await fetchWithTimeout(url, { headers }, 6000);
       const json = await res.json();
       if (json.success && json.data) {
         return json.data;

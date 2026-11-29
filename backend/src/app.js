@@ -60,9 +60,11 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument, swaggerUi
 
 // 3. Health Check Endpoint
 app.get('/health', (req, res) => {
+  const mongoose = require('mongoose');
   res.status(200).json({
     success: true,
     message: 'Chakki Smart AI Backend Server is healthy and running!',
+    dbState: mongoose.connection.readyState,
     timestamp: new Date().toISOString(),
     uptime: `${Math.floor(process.uptime())} seconds`,
   });

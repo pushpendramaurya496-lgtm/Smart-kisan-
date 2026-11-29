@@ -1,9 +1,39 @@
 import * as Speech from 'expo-speech';
-import * as Haptics from 'expo-haptics';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { notificationAsync, NotificationFeedbackType } from '../utils/haptics';
+
+let isVoiceEnabled = true;
+
+// Preload saved preference on startup
+AsyncStorage.getItem('@chakki_voice_alerts')
+  .then((val) => {
+    if (val !== null) {
+      isVoiceEnabled = val === 'true';
+    }
+  })
+  .catch(() => {});
 
 export const SpeechService = {
-  // Speak Hindi confirmation message loudly and clearly
+  // Check if voice is active
+  isEnabled() {
+    return isVoiceEnabled;
+  },
+
+  // Toggle or explicitly set voice on/off and persist
+  async setEnabled(enabled) {
+    isVoiceEnabled = Boolean(enabled);
+    try {
+      await AsyncStorage.setItem('@chakki_voice_alerts', String(isVoiceEnabled));
+    } catch (e) {}
+    if (!isVoiceEnabled) {
+      this.stop();
+    }
+    return isVoiceEnabled;
+  },
+
+  // Speak Hindi confirmation message loudly and clearly (only if enabled)
   speak(text) {
+    if (!isVoiceEnabled) return;
     try {
       Speech.speak(text, {
         language: 'hi-IN',
@@ -17,24 +47,28 @@ export const SpeechService = {
 
   // When Green button (Cash Paid) is pressed
   announceCashReceived(customerName, amount) {
+    if (!isVoiceEnabled) return;
     try {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      notificationAsync(NotificationFeedbackType.Success).catch(() => {});
       this.speak(`${customerName} से ${amount} रुपये नकद प्राप्त हुए।`);
     } catch (e) {}
   },
 
   // When Red button (Udhar / Credit) is pressed
   announceDebtRecorded(customerName, amount) {
+    if (!isVoiceEnabled) return;
     try {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      notificationAsync(NotificationFeedbackType.Warning).catch(() => {});
       this.speak(`${customerName} के खाते में ${amount} रुपये उधार दर्ज हो गए हैं।`);
     } catch (e) {}
   },
 
-  // Stop speaking
+  // Stop speaking immediately
   stop() {
     try {
       Speech.stop();
     } catch (e) {}
   },
 };
+
+export default SpeechService;

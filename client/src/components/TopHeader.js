@@ -7,6 +7,7 @@ const farmerProfileImg = require('../../assets/icons/farmer_profile.png');
 export const TopHeader = ({ onProfilePress }) => {
   const { currentUser, t } = useChakki();
   const profileImage = currentUser?.profile?.profileImage || null;
+  const [imgError, setImgError] = React.useState(false);
 
   return (
     <View style={styles.container}>
@@ -40,7 +41,8 @@ export const TopHeader = ({ onProfilePress }) => {
           accessibilityLabel="View owner profile"
         >
           <Image
-            source={profileImage ? { uri: profileImage } : farmerProfileImg}
+            source={!imgError && profileImage ? { uri: profileImage } : farmerProfileImg}
+            onError={() => setImgError(true)}
             style={styles.avatarImage}
             resizeMode="cover"
           />

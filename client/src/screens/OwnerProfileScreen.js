@@ -14,9 +14,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
+import * as ImagePicker from 'expo-image-picker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FarmerAvatar } from '../components/illustrations/AppIllustrations';
 import { useChakki } from '../context/ChakkiContext';
 import { AuthApiService } from '../services/authApiService';
+import { CloudinaryService } from '../services/cloudinaryService';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const isTablet = SCREEN_WIDTH >= 600;
@@ -29,11 +32,45 @@ export const OwnerProfileScreen = ({ navigation, route }) => {
   const [ownerName, setOwnerName] = useState('');
   const [chakkiName, setChakkiName] = useState('');
   const [village, setVillage] = useState('');
-  const [mpin, setMpin] = useState('');
+  const [profileImage, setProfileImage] = useState('');
   const [selectedServices, setSelectedServices] = useState(['PISAI', 'OIL', 'MASALA']);
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const handlePickPhoto = async () => {
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.6,
+        base64: true,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        const permanentUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+        setProfileImage(permanentUri);
+        await AsyncStorage.setItem('@chakki_profile_photo', permanentUri);
+
+        // Upload in background to Cloudinary
+        (async () => {
+          try {
+            const uploadRes = await CloudinaryService.uploadImage(permanentUri, { folder: 'profiles' });
+            if (uploadRes.success && uploadRes.url) {
+              setProfileImage(uploadRes.url);
+              await AsyncStorage.setItem('@chakki_profile_photo', uploadRes.url);
+            }
+          } catch (e) {}
+        })();
+      }
+    } catch (e) {}
+  };
 
   const servicesList = [
     { id: 'PISAI', label: '🌾 अनाज पिसाई' },
@@ -43,7 +80,7 @@ export const OwnerProfileScreen = ({ navigation, route }) => {
 
   const toggleService = (id) => {
     try {
-      Haptics.selectionAsync();
+      Haptics.selectionAsync().catch(() => {});
     } catch (e) {}
     if (selectedServices.includes(id)) {
       if (selectedServices.length === 1) return; // Keep at least one
@@ -57,7 +94,7 @@ export const OwnerProfileScreen = ({ navigation, route }) => {
     if (!ownerName.trim()) {
       setErrorMsg('कृपया चक्की मालिक का नाम दर्ज करें');
       try {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
       } catch (e) {}
       return;
     }
@@ -65,7 +102,7 @@ export const OwnerProfileScreen = ({ navigation, route }) => {
     if (!chakkiName.trim()) {
       setErrorMsg('कृपया चक्की/दुकान का नाम दर्ज करें');
       try {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
       } catch (e) {}
       return;
     }
@@ -74,18 +111,25 @@ export const OwnerProfileScreen = ({ navigation, route }) => {
     setErrorMsg('');
 
     try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     } catch (e) {}
 
     try {
+      const savedPhoto = (await AsyncStorage.getItem('@chakki_profile_photo')) || '';
+      const finalPhoto = profileImage || savedPhoto || '';
+
       const result = await AuthApiService.completeProfile(token, {
         phone,
         ownerName: ownerName.trim(),
         chakkiName: chakkiName.trim(),
         village: village.trim(),
-        mpin: mpin.trim() || '1234',
         servicesOffered: selectedServices,
+        profileImage: finalPhoto,
       });
+
+      if (finalPhoto) {
+        await AsyncStorage.setItem('@chakki_profile_photo', finalPhoto);
+      }
 
       // Save complete session & sync to context
       await AuthApiService.saveAuthSession(result.token || token, result.user, phone);
@@ -125,12 +169,17 @@ export const OwnerProfileScreen = ({ navigation, route }) => {
 
         {/* Avatar Section */}
         <View style={styles.avatarRow}>
-          <View style={styles.avatarBorder}>
-            <FarmerAvatar size={74} />
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={handlePickPhoto}
+            style={styles.avatarBorder}
+            accessibilityLabel="Select profile photo"
+          >
+            <FarmerAvatar size={74} imageUri={profileImage} />
             <View style={styles.cameraBadge}>
               <Text style={styles.cameraIcon}>📷</Text>
             </View>
-          </View>
+          </TouchableOpacity>
         </View>
 
         {/* Field 1: Owner Name */}
@@ -195,20 +244,6 @@ export const OwnerProfileScreen = ({ navigation, route }) => {
               );
             })}
           </View>
-        </View>
-
-        {/* Field 5: 4-digit MPIN */}
-        <View style={styles.formGroup}>
-          <Text style={styles.label}>{t('mpinLabel')}</Text>
-          <TextInput
-            style={styles.input}
-            placeholder={t('mpinPlaceholder')}
-            placeholderTextColor="#94A3B8"
-            keyboardType="number-pad"
-            maxLength={4}
-            value={mpin}
-            onChangeText={setMpin}
-          />
         </View>
 
         {/* Error message */}

@@ -27,7 +27,7 @@ const createEntrySchema = Joi.object({
   itemLabel: Joi.string().trim().max(50).optional(),
   ratePerKg: Joi.number().min(0).optional(),
   amountPaid: Joi.number().min(0).default(0),
-  paymentMethod: Joi.string().valid('CASH', 'UPI', 'CREDIT', 'PENDING').default('PENDING'),
+  paymentMethod: Joi.string().valid('CASH', 'UPI', 'CREDIT', 'PENDING').default('CASH'),
   source: Joi.string().valid('MANUAL', 'VOICE').default('MANUAL'),
   notes: Joi.string().trim().max(200).allow('').optional(),
   customerId: Joi.string().allow('', null).optional(),

@@ -148,7 +148,9 @@ class EntryService {
     });
     const tokenNumber = String(countToday + 1);
 
-    const resolvedPaymentMethod = data.paymentMethod || (amountPaid >= totalAmount ? 'CASH' : (amountPaid > 0 ? 'CASH' : 'CREDIT'));
+    const resolvedPaymentMethod = (data.paymentMethod === 'UPI')
+      ? 'UPI'
+      : (amountPaid > 0 ? 'CASH' : 'CREDIT');
 
     // 6. Create Entry Record
     const entry = await Entry.create({

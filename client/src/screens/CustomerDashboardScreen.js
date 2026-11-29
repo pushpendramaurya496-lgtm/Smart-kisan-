@@ -80,134 +80,118 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
   };
   const history = dashboardData?.history || [];
 
-  // Handle Quick Debt Payment
-  const handleRecordPayment = async () => {
+  // Handle Quick Debt Payment (Instant 0ms Optimistic UI + Background Sync)
+  const handleRecordPayment = () => {
     const amt = parseFloat(payAmount);
     if (isNaN(amt) || amt <= 0) {
       Alert.alert('त्रुटि', 'कृपया सही जमा राशि दर्ज करें');
       return;
     }
 
-    setSubmittingPayment(true);
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {}
 
-    try {
-      await CustomerApiService.recordDebtPayment(customer.id || customerId, {
-        amountPaid: amt,
+    // 1. INSTANT 0ms OPTIMISTIC UI: Dismiss modal instantly so the user never has to wait!
+    setShowPayModal(false);
+    setPayAmount('');
+    setSubmittingPayment(false);
+
+    // 2. Immediate Voice Confirmation
+    SpeechService.announceCashReceived(customer.name, amt);
+
+    // 3. Immediately update local state in CustomerDashboard (0ms delay!)
+    setDashboardData((prev) => {
+      if (!prev) return prev;
+      const currentBal = Number(prev.financialSummary?.pendingBalance || prev.customer?.pendingBalance || 0);
+      const newBal = Math.max(0, Math.round((currentBal - amt) * 100) / 100);
+      const newTotalPaid = Math.round(((Number(prev.financialSummary?.totalPaid) || 0) + amt) * 100) / 100;
+      return {
+        ...prev,
+        customer: {
+          ...prev.customer,
+          pendingBalance: newBal,
+        },
+        financialSummary: {
+          ...prev.financialSummary,
+          pendingBalance: newBal,
+          totalPaid: newTotalPaid,
+        },
+        history: [
+          {
+            id: 'pay_' + Date.now(),
+            date: new Date().toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' }),
+            type: 'PAYMENT',
+            category: `उधार भुगतान (${payMethod === 'UPI' ? 'ऑनलाइन' : 'नकद'})`,
+            weightKg: 0,
+            totalAmount: 0,
+            amountPaid: amt,
+            pendingAmount: newBal,
+            status: 'जमा हुआ',
+          },
+          ...(prev.history || []),
+        ],
+      };
+    });
+
+    // 4. Immediately update ChakkiContext so HomeScreen and other dashboards update live (0ms!)
+    const sId = String(customer.id || customerId || customer.name);
+    const custName = customer.name || 'किसान ग्राहक';
+    const wt = Number(customer.totalPisaiKg || customer.weightKg || 0);
+    const itemLabel = customer.lastMilledItem || customer.category || 'गेहूं पिसाई';
+    const orderTotal = Number(customer.totalAmount || (wt > 0 ? wt * 3.5 : 0)) || amt;
+
+    if (recordCustomerPayment) {
+      recordCustomerPayment({
+        customerId: customer.id || customerId,
+        customerName: customer.name,
+        amount: amt,
         paymentMethod: payMethod,
       });
-
-      // 1. Immediately update ChakkiContext so HomeScreen and other dashboards update live
-      if (recordCustomerPayment) {
-        recordCustomerPayment({
-          customerId: customer.id || customerId,
-          customerName: customer.name,
-          amount: amt,
-          paymentMethod: payMethod,
-        });
-      }
-
-      // 2. Deliver & immediately move to Delivery History (User requirement: "पैसे देने के बाद यहाँ से हट जाये और तुरंत हिस्ट्री में ऐड हो जाये")
-      const sId = String(customer.id || customerId || customer.name);
-      const custName = customer.name || 'किसान ग्राहक';
-      const wt = Number(customer.totalPisaiKg || customer.weightKg || 0);
-      const itemLabel = customer.lastMilledItem || customer.category || 'गेहूं पिसाई';
-      const orderTotal = Number(customer.totalAmount || (wt > 0 ? wt * 3.5 : 0)) || amt;
-
-      try {
-        await EntryApiService.deliverEntry(customer.id || customerId, {
-          amountPaid: amt,
-          paymentMethod: payMethod,
-          notes: 'बकाया भुगतान व सुपुर्दगी',
-        });
-      } catch (err) {}
-
-      if (markOrderDelivered) {
-        await markOrderDelivered({
-          customerId: sId,
-          customerName: custName,
-          village: customer.village || '',
-          phone: customer.phone || '',
-          weightKg: wt,
-          itemLabel: itemLabel,
-          totalAmount: orderTotal,
-          amountPaid: amt,
-          pendingAmount: 0,
-        });
-      } else {
-        await StorageService.markDelivered(sId, {
-          id: sId,
-          customerId: sId,
-          customerName: custName,
-          village: customer.village || '',
-          phone: customer.phone || '',
-          weightKg: wt,
-          itemLabel: itemLabel,
-          totalAmount: orderTotal,
-          amountPaid: amt,
-          pendingAmount: 0,
-          isPaid: true,
-          status: 'ले जा चुके',
-          deliveryTimestamp: Date.now(),
-          deliveryTimeStr: new Date().toLocaleTimeString('hi-IN', { hour: '2-digit', minute: '2-digit' }),
-        });
-      }
-
-      if (refreshStats) {
-        refreshStats();
-      }
-
-      // 2. Immediately update local state in CustomerDashboard
-      setDashboardData((prev) => {
-        if (!prev) return prev;
-        const currentBal = Number(prev.financialSummary?.pendingBalance || prev.customer?.pendingBalance || 0);
-        const newBal = Math.max(0, Math.round((currentBal - amt) * 100) / 100);
-        const newTotalPaid = Math.round(((Number(prev.financialSummary?.totalPaid) || 0) + amt) * 100) / 100;
-        return {
-          ...prev,
-          customer: {
-            ...prev.customer,
-            pendingBalance: newBal,
-          },
-          financialSummary: {
-            ...prev.financialSummary,
-            pendingBalance: newBal,
-            totalPaid: newTotalPaid,
-          },
-          history: [
-            {
-              id: 'pay_' + Date.now(),
-              date: new Date().toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' }),
-              type: 'PAYMENT',
-              category: `उधार भुगतान (${payMethod === 'UPI' ? 'ऑनलाइन' : 'नकद'})`,
-              weightKg: 0,
-              totalAmount: 0,
-              amountPaid: amt,
-              pendingAmount: newBal,
-              status: 'जमा हुआ',
-            },
-            ...(prev.history || []),
-          ],
-        };
-      });
-
-      SpeechService.announceCashReceived(customer.name, amt);
-
-      Alert.alert(
-        'भुगतान दर्ज हुआ',
-        `₹${amt} सफलतापूर्वक खाते में जमा कर दिए गए।`
-      );
-      setShowPayModal(false);
-      setPayAmount('');
-      // Reload fresh records from backend
-      loadDashboard();
-    } catch (err) {
-      Alert.alert('त्रुटि', err.message || 'भुगतान दर्ज करने में विफल');
-    } finally {
-      setSubmittingPayment(false);
     }
+
+    if (markOrderDelivered) {
+      markOrderDelivered({
+        customerId: sId,
+        customerName: custName,
+        village: customer.village || '',
+        phone: customer.phone || '',
+        weightKg: wt,
+        itemLabel: itemLabel,
+        totalAmount: orderTotal,
+        amountPaid: amt,
+        pendingAmount: 0,
+      });
+    } else {
+      StorageService.markDelivered(sId, {
+        id: sId,
+        customerId: sId,
+        customerName: custName,
+        village: customer.village || '',
+        phone: customer.phone || '',
+        weightKg: wt,
+        itemLabel: itemLabel,
+        totalAmount: orderTotal,
+        amountPaid: amt,
+        pendingAmount: 0,
+        isPaid: true,
+        status: 'ले जा चुके',
+        deliveryTimestamp: Date.now(),
+        deliveryTimeStr: new Date().toLocaleTimeString('hi-IN', { hour: '2-digit', minute: '2-digit' }),
+      });
+    }
+
+    // 5. Asynchronous background sync with backend database without blocking the user
+    CustomerApiService.recordDebtPayment(customer.id || customerId, {
+      amountPaid: amt,
+      paymentMethod: payMethod,
+    })
+      .then(() => {
+        if (refreshStats) refreshStats();
+      })
+      .catch((err) => {
+        console.warn('[CustomerDashboard] Background payment sync warning:', err.message);
+      });
   };
 
   // WhatsApp Share statement
@@ -261,18 +245,27 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
           {/* Quick Print Icon */}
           <TouchableOpacity
             style={styles.headerPrintBtn}
-            onPress={() =>
+            onPress={() => {
+              const weight = customer.weightKg || customer.totalPisaiKg || 25;
+              const rate = customer.ratePerKg || 4;
+              const totalAmt = customer.totalAmount || (weight * rate);
+              const pendingAmt = summary.pendingBalance || 0;
+              const paidAmt = customer.amountPaid !== undefined ? customer.amountPaid : Math.max(0, totalAmt - pendingAmt);
               navigation.navigate('BillPrint', {
+                customer,
+                customerId: customer.id || customer._id,
                 customerName: customer.name,
                 village: customer.village,
-                item: 'गेहूं (पिसाई)',
-                weightKg: customer.weightKg || 25,
-                ratePerKg: 4,
-                totalAmount: (customer.weightKg || 25) * 4,
-                pendingAmount: summary.pendingBalance,
-                status: summary.pendingBalance > 0 ? 'भुगतान बाकी' : 'भुगतान चुकता',
-              })
-            }
+                phone: customer.phone,
+                item: customer.lastMilledItem || 'गेहूं (पिसाई)',
+                weightKg: weight,
+                ratePerKg: rate,
+                totalAmount: totalAmt,
+                paidAmount: paidAmt,
+                pendingAmount: pendingAmt,
+                status: pendingAmt > 0 ? 'भुगतान बाकी' : 'भुगतान चुकता',
+              });
+            }}
           >
             <Text style={styles.headerPrintIcon}>🧾</Text>
           </TouchableOpacity>
@@ -559,6 +552,7 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
                         weightKg: record.weightKg,
                         ratePerKg: record.ratePerKg,
                         totalAmount: record.totalAmount,
+                        paidAmount: record.amountPaid !== undefined ? record.amountPaid : Math.max(0, record.totalAmount - record.pendingAmount),
                         pendingAmount: record.pendingAmount,
                         status: record.paymentStatus === 'बाकी' ? 'भुगतान बाकी' : 'भुगतान चुकता',
                         tokenNumber: record.tokenNumber?.replace('#', '') || '1',

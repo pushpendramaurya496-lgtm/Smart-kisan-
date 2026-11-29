@@ -19,13 +19,13 @@ const verifyOtpSchema = Joi.object({
       'any.required': 'मोबाइल नंबर आवश्यक है',
     }),
   otp: Joi.string()
-    .length(4)
-    .pattern(/^\d{4}$/)
+    .pattern(/^\d{4,6}$/)
     .required()
     .messages({
-      'string.length': 'OTP ठीक 4 अंकों का होना चाहिए',
+      'string.pattern.base': 'OTP 4 या 6 अंकों का होना चाहिए',
       'any.required': 'OTP दर्ज करना आवश्यक है',
     }),
+  idToken: Joi.string().allow('').optional(),
 });
 
 const completeProfileSchema = Joi.object({
@@ -39,7 +39,7 @@ const completeProfileSchema = Joi.object({
   }),
   village: Joi.string().trim().max(100).allow('').optional(),
   profileImage: Joi.string().allow('').optional(),
-  mpin: Joi.string().pattern(/^\d{4}$/).optional().messages({
+  mpin: Joi.string().pattern(/^\d{4}$/).allow('', null).optional().messages({
     'string.pattern.base': 'MPIN ठीक 4 अंकों का होना चाहिए',
   }),
   servicesOffered: Joi.array().items(Joi.string()).optional(),
@@ -83,11 +83,10 @@ const resetPinSchema = Joi.object({
       'any.required': 'मोबाइल नंबर आवश्यक है',
     }),
   otp: Joi.string()
-    .length(4)
-    .pattern(/^\d{4}$/)
+    .pattern(/^\d{4,6}$/)
     .required()
     .messages({
-      'string.length': 'OTP ठीक 4 अंकों का होना चाहिए',
+      'string.pattern.base': 'OTP 4 या 6 अंकों का होना चाहिए',
       'any.required': 'सत्यापन के लिए OTP आवश्यक है',
     }),
   newMpin: Joi.string()
@@ -152,6 +151,60 @@ const changePinSchema = Joi.object({
     }),
 });
 
+const registerPinSchema = Joi.object({
+  phone: Joi.string()
+    .pattern(/^[6-9]\d{9}$/)
+    .required()
+    .messages({
+      'string.pattern.base': 'मान्य 10-अंकीय भारतीय मोबाइल नंबर दर्ज करें (6-9 से शुरू)',
+      'any.required': 'मोबाइल नंबर आवश्यक है',
+    }),
+  mpin: Joi.string()
+    .length(4)
+    .pattern(/^\d{4}$/)
+    .required()
+    .messages({
+      'string.length': 'MPIN ठीक 4 अंकों का होना चाहिए',
+      'any.required': 'सुरक्षा PIN दर्ज करना आवश्यक है',
+    }),
+  dob: Joi.string()
+    .trim()
+    .min(4)
+    .max(20)
+    .required()
+    .messages({
+      'any.required': 'सुरक्षा के लिए जन्म तिथि (DOB) दर्ज करना आवश्यक है',
+      'string.empty': 'जन्म तिथि खाली नहीं हो सकती',
+    }),
+});
+
+const resetPinDobSchema = Joi.object({
+  phone: Joi.string()
+    .pattern(/^[6-9]\d{9}$/)
+    .required()
+    .messages({
+      'string.pattern.base': 'मान्य 10-अंकीय मोबाइल नंबर दर्ज करें',
+      'any.required': 'मोबाइल नंबर आवश्यक है',
+    }),
+  dob: Joi.string()
+    .trim()
+    .min(4)
+    .max(20)
+    .required()
+    .messages({
+      'any.required': 'सत्यापन के लिए जन्म तिथि (DOB) आवश्यक है',
+      'string.empty': 'जन्म तिथि खाली नहीं हो सकती',
+    }),
+  newMpin: Joi.string()
+    .length(4)
+    .pattern(/^\d{4}$/)
+    .required()
+    .messages({
+      'string.length': 'नया PIN ठीक 4 अंकों का होना चाहिए',
+      'any.required': 'नया PIN दर्ज करना आवश्यक है',
+    }),
+});
+
 module.exports = {
   sendOtpSchema,
   verifyOtpSchema,
@@ -159,6 +212,8 @@ module.exports = {
   updateProfileSchema,
   loginPinSchema,
   resetPinSchema,
+  registerPinSchema,
+  resetPinDobSchema,
   verifyPinSchema,
   changePinSchema,
 };

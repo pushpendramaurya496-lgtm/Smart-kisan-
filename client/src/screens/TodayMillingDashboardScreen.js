@@ -59,6 +59,20 @@ const MicrophoneGreenIcon = () => (
   </View>
 );
 
+// ─── ALL MILLING CATEGORIES (Complete Chakki Services) ─────────────────────────
+export const ALL_MILLING_CATEGORIES = [
+  { id: 'darra', name: 'दर्रा पिसाई', img: iconMillingDarraImg, emoji: '🥣' },
+  { id: 'atta', name: 'गेहूं (आटा पिसाई)', img: iconMillingAttaImg, emoji: '🌾' },
+  { id: 'oil', name: 'सरसों (तेल पिराई)', img: iconMillingOilImg, emoji: '🌻' },
+  { id: 'haldi', name: 'हल्दी पिसाई', img: iconMillingHaldiImg, emoji: '🟡' },
+  { id: 'dhaniya', name: 'धनिया पिसाई', img: null, emoji: '🌿' },
+  { id: 'matar_besan', name: 'मटर बेसन', img: null, emoji: '🟢' },
+  { id: 'chana_besan', name: 'चना बेसन', img: null, emoji: '🧆' },
+  { id: 'makka_aata', name: 'मक्का आटा', img: null, emoji: '🌽' },
+  { id: 'chawal', name: 'चावल पिसाई', img: null, emoji: '🍚' },
+  { id: 'other', name: 'अन्य पिसाई', img: null, emoji: '📦' },
+];
+
 // ─── EMPTY STATE TEMPLATE (REAL ZEROES DEFAULT) ─────────────────────────────
 const EMPTY_MILLING = {
   label: 'आज (Today)',
@@ -67,12 +81,15 @@ const EMPTY_MILLING = {
   totalCustomers: '0',
   totalEarnings: '₹0',
   totalReceived: '₹0',
-  details: [
-    { id: 'oil', name: 'तेल पिराई', customers: '0 ग्राहक', weight: '0 KG', amount: '₹0', img: iconMillingOilImg },
-    { id: 'haldi', name: 'हल्दी पिसाई', customers: '0 ग्राहक', weight: '0 KG', amount: '₹0', img: iconMillingHaldiImg },
-    { id: 'darra', name: 'दर्रा पिसाई', customers: '0 ग्राहक', weight: '0 KG', amount: '₹0', img: iconMillingDarraImg },
-    { id: 'atta', name: 'आटा पिसाई', customers: '0 ग्राहक', weight: '0 KG', amount: '₹0', img: iconMillingAttaImg },
-  ],
+  details: ALL_MILLING_CATEGORIES.map((c) => ({
+    id: c.id,
+    name: c.name,
+    customers: '0 ग्राहक',
+    weight: '0 KG',
+    amount: '₹0',
+    img: c.img,
+    emoji: c.emoji,
+  })),
 };
 
 // ─── MAIN TODAY MILLING DASHBOARD SCREEN ─────────────────────────────────────
@@ -94,11 +111,12 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
       const data = await DashboardApiService.getMilling(period, date);
       if (data) {
         const detailsWithIcons = (data.details || []).map(d => {
-          let img = iconMillingAttaImg;
-          if (d.id === 'oil') img = iconMillingOilImg;
-          else if (d.id === 'haldi') img = iconMillingHaldiImg;
-          else if (d.id === 'darra') img = iconMillingDarraImg;
-          return { ...d, img };
+          const matchMeta = ALL_MILLING_CATEGORIES.find(c => c.id === d.id);
+          return {
+            ...d,
+            img: matchMeta?.img || null,
+            emoji: matchMeta?.emoji || '🌾',
+          };
         });
         setLiveData({
           ...data,
@@ -169,117 +187,140 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
 
   const todayContextCustomers = (contextCustomers || []).filter(isEntryToday);
 
-  const fallbackCategoryBreakdown = {
-    oil: { customers: 0, weight: 0, amount: 0 },
-    haldi: { customers: 0, weight: 0, amount: 0 },
-    darra: { customers: 0, weight: 0, amount: 0 },
-    atta: { customers: 0, weight: 0, amount: 0 },
-  };
+  const fallbackCategoryBreakdown = {};
+  ALL_MILLING_CATEGORIES.forEach((cat) => {
+    fallbackCategoryBreakdown[cat.id] = {
+      id: cat.id,
+      name: cat.name,
+      customers: new Set(),
+      weight: 0,
+      amount: 0,
+      img: cat.img,
+      emoji: cat.emoji,
+    };
+  });
 
   todayContextCustomers.forEach((c) => {
+    const rawType = (c.itemType || '').toString().toUpperCase();
     const itemStr = (
+      c.itemType ||
       c.lastItemMilled ||
+      c.lastMilledItem ||
       (c.history && c.history[0]?.itemLabel) ||
       (c.history && c.history[0]?.item) ||
       ''
     ).toString().toLowerCase();
 
-    let cat = 'atta';
-    if (itemStr.includes('तेल') || itemStr.includes('सरसों') || itemStr.includes('oil')) {
-      cat = 'oil';
-    } else if (itemStr.includes('मसाला') || itemStr.includes('हल्दी') || itemStr.includes('मिर्च') || itemStr.includes('masala')) {
-      cat = 'haldi';
-    } else if (itemStr.includes('दर्रा') || itemStr.includes('दलिया') || itemStr.includes('darra')) {
-      cat = 'darra';
+    let catId = 'atta';
+    if (rawType === 'DHANIYA' || itemStr.includes('धनिया') || itemStr.includes('dhaniya')) {
+      catId = 'dhaniya';
+    } else if (rawType === 'MATAR_BESAN' || itemStr.includes('मटर') || itemStr.includes('matar')) {
+      catId = 'matar_besan';
+    } else if (rawType === 'CHANA_BESAN' || itemStr.includes('चना') || itemStr.includes('chana') || itemStr.includes('बेसन') || itemStr.includes('besan')) {
+      catId = 'chana_besan';
+    } else if (rawType === 'MAKKA_AATA' || itemStr.includes('मक्का') || itemStr.includes('makka')) {
+      catId = 'makka_aata';
+    } else if (rawType === 'CHAWAL' || itemStr.includes('चावल') || itemStr.includes('chawal')) {
+      catId = 'chawal';
+    } else if (rawType === 'DARRA' || itemStr.includes('दर्रा') || itemStr.includes('दर्दा') || itemStr.includes('दलिया') || itemStr.includes('darra')) {
+      catId = 'darra';
+    } else if (rawType === 'OIL' || itemStr.includes('तेल') || itemStr.includes('सरसों') || itemStr.includes('mustard') || itemStr.includes('oil')) {
+      catId = 'oil';
+    } else if (rawType === 'MASALA' || itemStr.includes('हल्दी') || itemStr.includes('मिर्च') || itemStr.includes('मसाला') || itemStr.includes('masala') || itemStr.includes('turmeric')) {
+      catId = 'haldi';
+    } else if (rawType === 'WHEAT' || itemStr.includes('गेहूं') || itemStr.includes('आटा') || itemStr.includes('wheat') || itemStr.includes('atta')) {
+      catId = 'atta';
+    } else if (itemStr.trim().length > 0) {
+      catId = 'other';
     }
 
     const wt = Math.round((Number(c.lastMilledWeight || c.totalPisaiKg || c.weightKg || (c.history && c.history[0]?.weight) || 0)) * 10) / 10;
-    const paid = Number(c.paidAmount || c.paid || 0);
-    const pend = Number(c.pendingBalance || 0);
-    const amt = Math.round((Number(c.totalBill || (paid + pend) || (c.history && c.history[0]?.total) || 0)) * 100) / 100;
+    const paid = Number(c.paidAmount || c.amountPaid || c.paid || 0);
+    const pend = Number(c.pendingBalance !== undefined ? c.pendingBalance : (c.pendingAmount || 0));
+    const amt = Math.round((Number(c.totalAmount || c.totalBill || (c.history && c.history[0]?.total) || (paid + pend) || 0)) * 100) / 100;
 
-    fallbackCategoryBreakdown[cat].customers += 1;
-    fallbackCategoryBreakdown[cat].weight = Math.round((fallbackCategoryBreakdown[cat].weight + wt) * 10) / 10;
-    fallbackCategoryBreakdown[cat].amount = Math.round((fallbackCategoryBreakdown[cat].amount + amt) * 100) / 100;
+    const cId = c.id || c.customerId || c._id || c.name || Math.random().toString();
+    if (fallbackCategoryBreakdown[catId]) {
+      fallbackCategoryBreakdown[catId].customers.add(cId);
+      fallbackCategoryBreakdown[catId].weight = Math.round((fallbackCategoryBreakdown[catId].weight + wt) * 10) / 10;
+      fallbackCategoryBreakdown[catId].amount = Math.round((fallbackCategoryBreakdown[catId].amount + amt) * 100) / 100;
+    }
   });
-
-  // Seamlessly merge liveData from backend API with local todayContext additions (0ms instant optimistic sync!)
-  const oilLive = liveData?.details?.find((d) => d.id === 'oil');
-  const haldiLive = liveData?.details?.find((d) => d.id === 'haldi');
-  const darraLive = liveData?.details?.find((d) => d.id === 'darra');
-  const attaLive = liveData?.details?.find((d) => d.id === 'atta');
-
-  const oilCust = Math.max(parseInt(oilLive?.customers) || 0, fallbackCategoryBreakdown.oil.customers);
-  const oilWt = Math.max(parseFloat(oilLive?.weight) || 0, fallbackCategoryBreakdown.oil.weight);
-  const oilAmt = Math.max(parseFloat(String(oilLive?.amount || '0').replace(/[^\d.]/g, '')) || 0, fallbackCategoryBreakdown.oil.amount);
-
-  const haldiCust = Math.max(parseInt(haldiLive?.customers) || 0, fallbackCategoryBreakdown.haldi.customers);
-  const haldiWt = Math.max(parseFloat(haldiLive?.weight) || 0, fallbackCategoryBreakdown.haldi.weight);
-  const haldiAmt = Math.max(parseFloat(String(haldiLive?.amount || '0').replace(/[^\d.]/g, '')) || 0, fallbackCategoryBreakdown.haldi.amount);
-
-  const darraCust = Math.max(parseInt(darraLive?.customers) || 0, fallbackCategoryBreakdown.darra.customers);
-  const darraWt = Math.max(parseFloat(darraLive?.weight) || 0, fallbackCategoryBreakdown.darra.weight);
-  const darraAmt = Math.max(parseFloat(String(darraLive?.amount || '0').replace(/[^\d.]/g, '')) || 0, fallbackCategoryBreakdown.darra.amount);
-
-  const attaCust = Math.max(parseInt(attaLive?.customers) || 0, fallbackCategoryBreakdown.atta.customers);
-  const attaWt = Math.max(parseFloat(attaLive?.weight) || 0, fallbackCategoryBreakdown.atta.weight);
-  const attaAmt = Math.max(parseFloat(String(attaLive?.amount || '0').replace(/[^\d.]/g, '')) || 0, fallbackCategoryBreakdown.atta.amount);
-
-  // Exact sum of the 4 categories
-  const finalWeightKg = Math.round((oilWt + haldiWt + darraWt + attaWt) * 10) / 10;
-  const finalCustCount = oilCust + haldiCust + darraCust + attaCust;
-  const finalEarnings = Math.round((oilAmt + haldiAmt + darraAmt + attaAmt) * 100) / 100;
-  const liveRecvNum = Number(liveData?.totalReceived ? String(liveData.totalReceived).replace(/[^\d.]/g, '') : 0);
-  const finalReceived = Math.max(liveRecvNum, Number(stats?.cashReceived || 0));
 
   const formatCleanCurrency = (val) => {
     const num = Math.round((Number(val) || 0) * 100) / 100;
     return Number.isInteger(num) ? num.toLocaleString('en-IN') : num.toFixed(2);
   };
 
+  let finalTotalWeightKg = 0;
+  let finalTotalEarnings = 0;
+  const allUniqueCustSet = new Set();
+
+  const detailsList = ALL_MILLING_CATEGORIES.map((catMeta) => {
+    const liveCat = liveData?.details?.find((d) => d.id === catMeta.id);
+    const fallbackCat = fallbackCategoryBreakdown[catMeta.id];
+
+    const fallbackCustCount = fallbackCat ? fallbackCat.customers.size : 0;
+    const liveCustCount = parseInt(liveCat?.customers) || 0;
+    const custCount = Math.max(liveCustCount, fallbackCustCount);
+
+    const liveWt = parseFloat(liveCat?.weight) || 0;
+    const fallbackWt = fallbackCat ? fallbackCat.weight : 0;
+    const wt = Math.max(liveWt, fallbackWt);
+
+    const liveAmt = parseFloat(String(liveCat?.amount || '0').replace(/[^\d.]/g, '')) || 0;
+    const fallbackAmt = fallbackCat ? fallbackCat.amount : 0;
+    const amt = Math.max(liveAmt, fallbackAmt);
+
+    finalTotalWeightKg += wt;
+    finalTotalEarnings += amt;
+    if (fallbackCat) {
+      fallbackCat.customers.forEach(id => allUniqueCustSet.add(id));
+    }
+
+    return {
+      id: catMeta.id,
+      name: catMeta.name,
+      customers: `${custCount} ग्राहक`,
+      weight: `${wt % 1 === 0 ? wt : wt.toFixed(1)} KG`,
+      amount: `₹${formatCleanCurrency(amt)}`,
+      img: catMeta.img,
+      emoji: catMeta.emoji,
+      rawWeight: wt,
+      rawAmount: amt,
+      custCount,
+    };
+  });
+
+  // Active services (weight > 0 or customers > 0 or amount > 0) appear first at top, followed by other services
+  const sortedDetailsList = [...detailsList].sort((a, b) => {
+    const aActive = (a.rawWeight > 0 || a.custCount > 0 || a.rawAmount > 0);
+    const bActive = (b.rawWeight > 0 || b.custCount > 0 || b.rawAmount > 0);
+    if (aActive && !bActive) return -1;
+    if (!aActive && bActive) return 1;
+    return (b.rawWeight || 0) - (a.rawWeight || 0);
+  });
+
+  const finalWeightKg = Math.round(finalTotalWeightKg * 10) / 10;
+  const finalCustCount = Math.max(
+    Number(stats?.totalCustomers || 0),
+    allUniqueCustSet.size,
+    liveData?.totalCustomers ? parseInt(liveData.totalCustomers) || 0 : 0
+  );
+  const finalEarnings = Math.round(finalTotalEarnings * 100) / 100;
+  const liveRecvNum = Number(liveData?.totalReceived ? String(liveData.totalReceived).replace(/[^\d.]/g, '') : 0);
+  const finalReceived = Math.max(liveRecvNum, Number(stats?.cashReceived || 0));
+
   const currentData = {
     period: selectedPeriod,
     label: selectedPeriod === 'yesterday' ? 'कल (Yesterday)' : selectedPeriod === 'week' ? 'इस हफ्ते (This Week)' : 'आज (Today)',
     dateStr: customDateLabel || liveData?.dateStr || (selectedPeriod === 'yesterday' ? 'कल की तारीख' : selectedPeriod === 'week' ? 'इस सप्ताह' : 'आज की तारीख'),
-    totalPisai: `${finalWeightKg} KG`,
-    totalWeightKg: finalWeightKg,
-    totalCustomers: String(finalCustCount),
-    totalEarnings: `₹${formatCleanCurrency(finalEarnings)}`,
-    totalReceived: `₹${formatCleanCurrency(finalReceived)}`,
-    details: [
-      {
-        id: 'oil',
-        name: 'तेल पिराई',
-        customers: `${oilCust} ग्राहक`,
-        weight: `${oilWt} KG`,
-        amount: `₹${formatCleanCurrency(oilAmt)}`,
-        img: iconMillingOilImg,
-      },
-      {
-        id: 'haldi',
-        name: 'हल्दी पिसाई',
-        customers: `${haldiCust} ग्राहक`,
-        weight: `${haldiWt} KG`,
-        amount: `₹${formatCleanCurrency(haldiAmt)}`,
-        img: iconMillingHaldiImg,
-      },
-      {
-        id: 'darra',
-        name: 'दर्रा पिसाई',
-        customers: `${darraCust} ग्राहक`,
-        weight: `${darraWt} KG`,
-        amount: `₹${formatCleanCurrency(darraAmt)}`,
-        img: iconMillingDarraImg,
-      },
-      {
-        id: 'atta',
-        name: 'आटा पिसाई',
-        customers: `${attaCust} ग्राहक`,
-        weight: `${attaWt} KG`,
-        amount: `₹${formatCleanCurrency(attaAmt)}`,
-        img: iconMillingAttaImg,
-      },
-    ],
+    totalPisai: liveData?.totalPisai || (stats?.todayPisaiKg !== undefined ? `${stats.todayPisaiKg} KG` : `${finalWeightKg} KG`),
+    totalWeightKg: liveData?.totalWeightKg !== undefined ? liveData.totalWeightKg : (stats?.todayPisaiKg !== undefined ? Number(stats.todayPisaiKg) : finalWeightKg),
+    totalCustomers: String(liveData?.totalCustomers !== undefined ? liveData.totalCustomers : (stats?.totalCustomers !== undefined ? stats.totalCustomers : finalCustCount)),
+    totalEarnings: liveData?.totalEarnings || (stats?.todayEarnings !== undefined ? `₹${Number(stats.todayEarnings).toLocaleString('en-IN')}` : `₹${formatCleanCurrency(finalEarnings)}`),
+    totalReceived: liveData?.totalReceived || (stats?.cashReceived !== undefined ? `₹${Number(stats.cashReceived).toLocaleString('en-IN')}` : `₹${formatCleanCurrency(finalReceived)}`),
+    details: (liveData?.details && liveData.details.length > 0) ? liveData.details : sortedDetailsList,
   };
 
   // Filter details based on search query
@@ -291,7 +332,7 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
 
   const handleVoiceSearch = () => {
     try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     } catch (e) {}
     SpeechService.speak('नाम या गाँव का नाम बोलें...');
   };
@@ -446,16 +487,22 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
             <Text style={styles.detailsSectionTitle}>पिसाई का विवरण</Text>
           </View>
 
-          {/* 4 Horizontal Detail Cards */}
+          {/* Horizontal Detail Cards for All Milling Services */}
           <View style={styles.detailsCardsList}>
             {filteredDetails.map((item) => (
               <View key={item.id} style={styles.millingDetailCard}>
                 {/* Category Icon */}
-                <Image
-                  source={item.img}
-                  style={styles.millingCategoryImg}
-                  resizeMode="contain"
-                />
+                {item.img ? (
+                  <Image
+                    source={item.img}
+                    style={styles.millingCategoryImg}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  <View style={styles.millingCategoryEmojiBox}>
+                    <Text style={styles.millingCategoryEmojiText}>{item.emoji || '🌾'}</Text>
+                  </View>
+                )}
 
                 {/* Name & Customer Count */}
                 <View style={styles.millingNameCol}>
@@ -719,6 +766,19 @@ const styles = StyleSheet.create({
   millingCategoryImg: {
     width: 44,
     height: 44,
+  },
+  millingCategoryEmojiBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+  },
+  millingCategoryEmojiText: {
+    fontSize: 22,
   },
   millingNameCol: {
     flex: 1,

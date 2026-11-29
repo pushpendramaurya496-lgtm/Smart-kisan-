@@ -1,4 +1,5 @@
-require('dotenv').config();
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 const http = require('http');
 const app = require('./app');
 const { connectDB, disconnectDB } = require('./config/db');
@@ -11,7 +12,7 @@ const startServer = async () => {
   await connectDB();
 
   // 2. Start HTTP Server
-  server.listen(PORT, () => {
+  server.listen(PORT, '0.0.0.0', () => {
     console.log('====================================================');
     console.log(`🌾 Chakki Smart AI Backend Server running on port ${PORT}`);
     console.log(`🚀 Mode: ${process.env.NODE_ENV || 'development'}`);

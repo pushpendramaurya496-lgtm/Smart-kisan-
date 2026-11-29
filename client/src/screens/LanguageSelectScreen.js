@@ -144,7 +144,9 @@ export const LanguageSelectScreen = ({ navigation }) => {
           onPress={handleContinue}
           style={styles.continueButton}
         >
-          <Text style={styles.continueButtonText}>Continue →</Text>
+          <Text style={styles.continueButtonText}>
+            {language === 'en' ? 'Continue →' : 'आगे बढ़ें (Continue) →'}
+          </Text>
         </TouchableOpacity>
 
         {/* 5. Bottom Branding Footer */}

@@ -84,6 +84,50 @@ const MicrophoneGreenIcon = () => (
   </View>
 );
 
+// ─── COMPLETE MILLING CATEGORIES CONFIGURATION ──────────────────────────────
+export const ALL_MILLING_CATEGORIES = [
+  { key: 'dhaniya', name: 'धनिया पिसाई', icon: '🌿' },
+  { key: 'chana_besan', name: 'चना बेसन', icon: '🧆' },
+  { key: 'darra', name: 'दर्रा पिसाई', icon: '🥣' },
+  { key: 'atta', name: 'गेहूं आटा', icon: '🌾' },
+  { key: 'oil', name: 'तेल पिराई', icon: '🌻' },
+  { key: 'haldi', name: 'हल्दी पिसाई', icon: '🟡' },
+  { key: 'matar_besan', name: 'मटर बेसन', icon: '🟢' },
+  { key: 'makka_aata', name: 'मक्का आटा', icon: '🌽' },
+  { key: 'chawal', name: 'चावल पिसाई', icon: '🍚' },
+];
+
+export const resolveCategoryMeta = (itemType = '', itemLabel = '') => {
+  const t = String(itemType || '').toUpperCase().trim();
+  const l = String(itemLabel || '').toLowerCase().trim();
+
+  if (t === 'DHANIYA' || l.includes('धनिया') || l.includes('dhaniya') || l.includes('coriander')) {
+    return { key: 'dhaniya', name: 'धनिया पिसाई', icon: '🌿' };
+  }
+  if (t === 'CHANA_BESAN' || l.includes('चना') || (l.includes('बेसन') && !l.includes('मटर')) || l.includes('chana') || l.includes('besan')) {
+    return { key: 'chana_besan', name: 'चना बेसन', icon: '🧆' };
+  }
+  if (t === 'MATAR_BESAN' || l.includes('मटर') || l.includes('matar')) {
+    return { key: 'matar_besan', name: 'मटर बेसन', icon: '🟢' };
+  }
+  if (t === 'MAKKA_AATA' || l.includes('मक्का') || l.includes('makka') || l.includes('maize')) {
+    return { key: 'makka_aata', name: 'मक्का आटा', icon: '🌽' };
+  }
+  if (t === 'CHAWAL' || l.includes('चावल') || l.includes('धान') || l.includes('chawal') || l.includes('rice')) {
+    return { key: 'chawal', name: 'चावल पिसाई', icon: '🍚' };
+  }
+  if (t === 'DARRA' || l.includes('दर्रा') || l.includes('दलिया') || l.includes('दर्दा') || l.includes('darra')) {
+    return { key: 'darra', name: 'दर्रा पिसाई', icon: '🥣' };
+  }
+  if (t === 'OIL' || l.includes('तेल') || l.includes('सरसों') || l.includes('oil') || l.includes('mustard')) {
+    return { key: 'oil', name: 'तेल पिराई', icon: '🌻' };
+  }
+  if (t === 'MASALA' || l.includes('हल्दी') || l.includes('मिर्च') || l.includes('मसाला') || l.includes('masala') || l.includes('haldi')) {
+    return { key: 'haldi', name: 'हल्दी पिसाई', icon: '🟡' };
+  }
+  return { key: 'atta', name: 'आटा पिसाई', icon: '🌾' };
+};
+
 // ─── TOTAL CUSTOMER DASHBOARD SCREEN COMPONENT ──────────────────────────────
 export const TotalCustomerDashboardScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
@@ -91,16 +135,27 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
   const { stats, customers: contextCustomers } = useChakki();
 
   const [customers, setCustomers] = useState([]);
-  const [categoryCounts, setCategoryCounts] = useState({ oil: 0, haldi: 0, darra: 0, atta: 0 });
+  const [categoryCounts, setCategoryCounts] = useState({
+    atta: 0,
+    darra: 0,
+    dhaniya: 0,
+    chana_besan: 0,
+    oil: 0,
+    haldi: 0,
+    matar_besan: 0,
+    makka_aata: 0,
+    chawal: 0,
+  });
   const [totalDbCustomers, setTotalDbCustomers] = useState(0);
+  const [hasApiData, setHasApiData] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState(null); // 'oil' | 'haldi' | 'darra' | 'atta' | null
+  const [selectedCategory, setSelectedCategory] = useState(null); // category key string or null
   const [selectedDateKey, setSelectedDateKey] = useState('today');
   const [customDateIso, setCustomDateIso] = useState(null);
   const [customDateLabel, setCustomDateLabel] = useState(null);
   const [calendarModalVisible, setCalendarModalVisible] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [sortOrder, setSortOrder] = useState('first_come'); // 'first_come' (जो ग्राहक पहले आया वो सबसे ऊपर) | 'latest' (नया ग्राहक सबसे ऊपर)
+  const [sortOrder, setSortOrder] = useState('latest'); // 'latest' (नया ग्राहक सबसे ऊपर - Default) | 'first_come'
 
   const fetchCustomersData = useCallback(async (period = selectedDateKey, date = customDateIso) => {
     try {
@@ -109,6 +164,7 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
         setCustomers(data.customers || []);
         if (data.categories) setCategoryCounts(data.categories);
         if (data.totalCustomers !== undefined) setTotalDbCustomers(data.totalCustomers);
+        setHasApiData(true);
       }
     } catch (err) {
       console.warn('Real customers fetch error:', err.message);
@@ -152,87 +208,80 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
     }
   };
 
-  // Resilient live-merged customer list combining contextCustomers and API data
+  // Resilient customer directory:
+  // When API data is available from backend, customers is authoritative.
+  // When offline / API data not yet loaded, fallback to context customers.
   const custMap = new Map();
 
-  // 1. Context customers (from local AsyncStorage or quick new entries)
-  (contextCustomers || []).forEach((c, idx) => {
-    const key = getCustomerDedupKey(c);
-    const lastMilled = (c.lastItemMilled || (c.history && c.history[0]?.itemLabel) || (c.history && c.history[0]?.item) || '').toString().toLowerCase();
-    let catKey = 'atta';
-    let catLabel = 'गेहूं (पिसाई)';
-    if (lastMilled.includes('तेल') || lastMilled.includes('सरसों') || lastMilled.includes('oil')) {
-      catKey = 'oil';
-      catLabel = 'सरसों (तेल)';
-    } else if (lastMilled.includes('मसाला') || lastMilled.includes('हल्दी') || lastMilled.includes('मिर्च') || lastMilled.includes('masala')) {
-      catKey = 'haldi';
-      catLabel = 'मसाला (कुटाई)';
-    } else if (lastMilled.includes('दर्रा') || lastMilled.includes('दलिया') || lastMilled.includes('darra')) {
-      catKey = 'darra';
-      catLabel = 'दर्रा / दलिया';
-    }
+  if (hasApiData && customers && customers.length > 0) {
+    // 1. Authoritative API customers from server
+    customers.forEach((c) => {
+      const key = getCustomerDedupKey(c);
+      const ts = getCustomerTimestamp(c);
+      const timeDisplay = formatArrivalTime(c) || c.timeStr || c.time || 'आज';
+      const wtNum = Number(c.weightKg || c.totalWeightKg || parseFloat(c.weight) || 0);
+      const pendNum = Number(c.pendingBalance !== undefined ? c.pendingBalance : (c.isPending ? 1 : 0));
+      const isPend = pendNum > 0 || c.isPending === true || c.amount === 'बाकी';
+      const meta = resolveCategoryMeta(c.itemType || c.categoryKey, c.lastMilledItem || c.category || c.itemLabel);
 
-    const wtNum = Number(c.lastMilledWeight || c.totalPisaiKg || c.weightKg || (c.history && c.history[0]?.weight) || 40);
-    const pendNum = Number(c.pendingBalance) || 0;
-    const paidNum = Number(c.paidAmount || c.paid || 0);
-    const totBill = Number(c.totalBill || (pendNum + paidNum));
-    const ts = getCustomerTimestamp(c);
-    const timeDisplay = formatArrivalTime(c);
-
-    custMap.set(key, {
-      id: c.id || c._id,
-      customerId: c.id || c._id,
-      name: c.name || c.customerName,
-      village: c.village || 'ग्राम',
-      phone: c.phone || '',
-      category: catLabel,
-      categoryKey: catKey,
-      weight: `${formatCleanNum(wtNum)} KG`,
-      weightKg: wtNum,
-      amount: pendNum > 0 ? `₹${formatCleanNum(pendNum)} बाकी` : 'चुकाया',
-      isPending: pendNum > 0,
-      pendingBalance: pendNum,
-      paid: paidNum,
-      totalBill: totBill,
-      totalOrdersCount: c.totalOrdersCount || (c.history ? c.history.length : 1),
-      history: c.history || [],
-      createdAt: c.createdAt,
-      lastVisitDate: c.lastVisitDate,
-      timestamp: ts,
-      orderIndex: ts,
-      timeDisplay,
-    });
-  });
-
-  // 2. Merge backend API customers
-  (customers || []).forEach((c, idx) => {
-    const key = getCustomerDedupKey(c);
-    const existing = custMap.get(key);
-    const ts = getCustomerTimestamp(c);
-    const timeDisplay = formatArrivalTime(c);
-
-    if (!existing) {
       custMap.set(key, {
         ...c,
+        id: c.id || c.customerId || c._id,
+        customerId: c.customerId || c.id || c._id,
+        name: c.name || c.customerName,
+        village: c.village || 'ग्राम',
+        phone: c.phone || '',
+        category: (c.category && c.category !== 'आटा पिसाई') ? c.category : meta.name,
+        categoryKey: (c.categoryKey && c.categoryKey !== 'atta') ? c.categoryKey : meta.key,
+        weight: c.weight || `${formatCleanNum(wtNum)} KG`,
+        weightKg: wtNum,
+        amount: isPend ? (pendNum > 0 ? `₹${formatCleanNum(pendNum)} बाकी` : 'बाकी') : 'चुकाया',
+        isPending: isPend,
+        pendingBalance: pendNum,
         timestamp: ts,
         orderIndex: ts,
         timeDisplay,
       });
-    } else {
-      const bestTs = Math.max(existing.timestamp || 0, ts || 0);
+    });
+  } else {
+    // 2. Offline fallback from local context
+    (contextCustomers || []).forEach((c) => {
+      const key = getCustomerDedupKey(c);
+      const lastMilled = (c.lastMilledItem || c.lastItemMilled || (c.history && c.history[0]?.itemLabel) || (c.history && c.history[0]?.item) || '').toString();
+      const meta = resolveCategoryMeta(c.itemType, lastMilled);
+
+      const wtNum = Number(c.lastMilledWeight || c.totalPisaiKg || c.weightKg || (c.history && c.history[0]?.weight) || 40);
+      const pendNum = Number(c.pendingBalance) || 0;
+      const paidNum = Number(c.paidAmount || c.paid || 0);
+      const totBill = Number(c.totalBill || (pendNum + paidNum));
+      const ts = getCustomerTimestamp(c);
+      const timeDisplay = formatArrivalTime(c) || 'आज';
+
       custMap.set(key, {
-        ...c,
-        ...existing,
-        id: c.id || c.customerId || c._id || existing.id,
-        customerId: c.customerId || c.id || c._id || existing.customerId || existing.id,
-        timestamp: bestTs,
-        orderIndex: bestTs,
-        timeDisplay: existing.timeDisplay || timeDisplay,
-        amount: existing.amount || c.amount,
-        isPending: existing.isPending !== undefined ? existing.isPending : c.isPending,
+        id: c.id || c._id,
+        customerId: c.id || c._id,
+        name: c.name || c.customerName,
+        village: c.village || 'ग्राम',
+        phone: c.phone || '',
+        category: meta.name,
+        categoryKey: meta.key,
+        weight: `${formatCleanNum(wtNum)} KG`,
+        weightKg: wtNum,
+        amount: pendNum > 0 ? `₹${formatCleanNum(pendNum)} बाकी` : 'चुकाया',
+        isPending: pendNum > 0,
+        pendingBalance: pendNum,
+        paid: paidNum,
+        totalBill: totBill,
+        totalOrdersCount: c.totalOrdersCount || (c.history ? c.history.length : 1),
+        history: c.history || [],
+        createdAt: c.createdAt,
+        lastVisitDate: c.lastVisitDate,
+        timestamp: ts,
+        orderIndex: ts,
+        timeDisplay,
       });
-    }
-  });
+    });
+  }
 
   const effectiveCustomers = Array.from(custMap.values());
 
@@ -257,11 +306,17 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
   });
 
   // Live real-time category counts strictly matching current customers on screen
-  const countOil = effectiveCustomers.filter(c => c.categoryKey === 'oil').length;
-  const countHaldi = effectiveCustomers.filter(c => c.categoryKey === 'haldi').length;
-  const countDarra = effectiveCustomers.filter(c => c.categoryKey === 'darra').length;
-  const countAtta = effectiveCustomers.filter(c => c.categoryKey === 'atta').length;
-  const totalCount = effectiveCustomers.length;
+  const getCategoryCount = (catKey) => {
+    if (hasApiData && categoryCounts && categoryCounts[catKey] !== undefined) {
+      return categoryCounts[catKey];
+    }
+    return effectiveCustomers.filter(c => c.categoryKey === catKey).length;
+  };
+  
+  // Total customer count: authoritative API / server stats takes precedence so inside matches outside exactly
+  const totalCount = hasApiData
+    ? (totalDbCustomers !== undefined && totalDbCustomers !== null ? totalDbCustomers : effectiveCustomers.length)
+    : (stats?.totalCustomers !== undefined ? Number(stats.totalCustomers) : effectiveCustomers.length);
 
   // Filtered customer list
   const filteredCustomers = effectiveCustomers.filter(c => {
@@ -431,102 +486,53 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
 
           {/* ── 4. MILLING CATEGORY SECTION ("पिसाई के अनुसार ग्राहक") ── */}
           <View style={styles.sectionHeadingRow}>
-            <View style={styles.verticalGreenBar} />
-            <Text style={styles.sectionHeadingTitle}>पिसाई के अनुसार ग्राहक</Text>
-          </View>
-
-          {/* 2-Column Grid (4 Category Cards) */}
-          <View style={styles.categoryGrid}>
-            {/* Row 1: तेल पिराई & हल्दी पिसाई */}
-            <View style={styles.categoryRow}>
-              {/* Card 1: तेल पिराई */}
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => handleCategoryPress('oil')}
-                style={[
-                  styles.categoryCard,
-                  selectedCategory === 'oil' && styles.categoryCardSelected,
-                ]}
-              >
-                <Text style={styles.categoryNameText}>तेल पिराई</Text>
-                <Text style={styles.categoryCountNumber}>{countOil}</Text>
-                <Text style={styles.categorySubText}>ग्राहक</Text>
-                <View style={styles.btnDekheWrapper}>
-                  <View style={styles.btnDekhePill}>
-                    <Text style={styles.btnDekheText}>
-                      {selectedCategory === 'oil' ? 'हटाएं' : 'देखें'}
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-
-              {/* Card 2: हल्दी पिसाई */}
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => handleCategoryPress('haldi')}
-                style={[
-                  styles.categoryCard,
-                  selectedCategory === 'haldi' && styles.categoryCardSelected,
-                ]}
-              >
-                <Text style={styles.categoryNameText}>हल्दी पिसाई</Text>
-                <Text style={styles.categoryCountNumber}>{countHaldi}</Text>
-                <Text style={styles.categorySubText}>ग्राहक</Text>
-                <View style={styles.btnDekheWrapper}>
-                  <View style={styles.btnDekhePill}>
-                    <Text style={styles.btnDekheText}>
-                      {selectedCategory === 'haldi' ? 'हटाएं' : 'देखें'}
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
+            <View style={styles.sectionHeadingLeft}>
+              <View style={styles.verticalGreenBar} />
+              <Text style={styles.sectionHeadingTitle}>पिसाई के अनुसार ग्राहक</Text>
             </View>
-
-            {/* Row 2: दर्रा पिसाई & आटा पिसाई */}
-            <View style={styles.categoryRow}>
-              {/* Card 3: दर्रा पिसाई */}
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => handleCategoryPress('darra')}
-                style={[
-                  styles.categoryCard,
-                  selectedCategory === 'darra' && styles.categoryCardSelected,
-                ]}
-              >
-                <Text style={styles.categoryNameText}>दर्रा पिसाई</Text>
-                <Text style={styles.categoryCountNumber}>{countDarra}</Text>
-                <Text style={styles.categorySubText}>ग्राहक</Text>
-                <View style={styles.btnDekheWrapper}>
-                  <View style={styles.btnDekhePill}>
-                    <Text style={styles.btnDekheText}>
-                      {selectedCategory === 'darra' ? 'हटाएं' : 'देखें'}
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-
-              {/* Card 4: आटा पिसाई */}
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => handleCategoryPress('atta')}
-                style={[
-                  styles.categoryCard,
-                  selectedCategory === 'atta' && styles.categoryCardSelected,
-                ]}
-              >
-                <Text style={styles.categoryNameText}>आटा पिसाई</Text>
-                <Text style={styles.categoryCountNumber}>{countAtta}</Text>
-                <Text style={styles.categorySubText}>ग्राहक</Text>
-                <View style={styles.btnDekheWrapper}>
-                  <View style={styles.btnDekhePill}>
-                    <Text style={styles.btnDekheText}>
-                      {selectedCategory === 'atta' ? 'हटाएं' : 'देखें'}
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
+            <View style={styles.scrollHintRow}>
+              <Text style={styles.scrollHintText}>दाएं स्क्रॉल करें ➔</Text>
             </View>
           </View>
+
+          {/* Horizontal Scrollable Category Cards (All 9 Milling Services) */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.categoryScrollContainer}
+            style={styles.categoryScrollView}
+          >
+            {ALL_MILLING_CATEGORIES.map((cat) => {
+              const isSelected = selectedCategory === cat.key;
+              const count = getCategoryCount(cat.key);
+              return (
+                <TouchableOpacity
+                  key={cat.key}
+                  activeOpacity={0.85}
+                  onPress={() => handleCategoryPress(cat.key)}
+                  style={[
+                    styles.categoryScrollCard,
+                    isSelected && styles.categoryScrollCardSelected,
+                  ]}
+                >
+                  <Text style={[styles.categoryNameText, isSelected && styles.categoryNameTextSelected]} numberOfLines={1}>
+                    {cat.icon} {cat.name}
+                  </Text>
+                  <Text style={[styles.categoryCountNumber, isSelected && styles.categoryCountNumberSelected]}>
+                    {count}
+                  </Text>
+                  <Text style={styles.categorySubText}>ग्राहक</Text>
+                  <View style={styles.btnDekheWrapper}>
+                    <View style={[styles.btnDekhePill, isSelected && styles.btnDekhePillSelected]}>
+                      <Text style={styles.btnDekheText}>
+                        {isSelected ? 'हटाएं' : 'देखें'}
+                      </Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
 
           {/* ── 5. CUSTOMER LIST SECTION ("ग्राहक सूची") ── */}
           <View style={styles.sectionHeadingRow}>
@@ -820,23 +826,35 @@ const styles = StyleSheet.create({
     color: '#159B58',
   },
 
-  // 5. Category Grid Styles (2-Column Grid)
-  categoryGrid: {
+  // 5. Category Horizontal Scroll Styles
+  scrollHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: 4,
+  },
+  scrollHintText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#15803D',
+  },
+  categoryScrollView: {
     marginBottom: 8,
   },
-  categoryRow: {
+  categoryScrollContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 3,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 10,
+    alignItems: 'center',
   },
-  categoryCard: {
-    width: (width - 44) / 2,
+  categoryScrollCard: {
+    width: 132,
     height: 110,
     backgroundColor: '#E6F5E8', // Light mint green card background
     borderRadius: 14,
     borderWidth: 1,
     borderColor: '#C9DED0',
     padding: 12,
+    marginRight: 10,
     position: 'relative',
     justifyContent: 'flex-start',
     shadowColor: '#000',
@@ -845,21 +863,31 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     elevation: 1,
   },
-  categoryCardSelected: {
-    borderColor: '#28A66F',
+  categoryScrollCardSelected: {
+    borderColor: '#15803D',
     borderWidth: 2,
     backgroundColor: '#DCFCE7',
+    shadowColor: '#15803D',
+    shadowOpacity: 0.12,
+    shadowRadius: 5,
+    elevation: 3,
   },
   categoryNameText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
     color: '#14233B',
     marginBottom: 2,
+  },
+  categoryNameTextSelected: {
+    color: '#15803D',
   },
   categoryCountNumber: {
     fontSize: 22,
     fontWeight: '700',
     color: '#14233B',
+  },
+  categoryCountNumberSelected: {
+    color: '#15803D',
   },
   categorySubText: {
     fontSize: 12.5,
@@ -879,6 +907,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  btnDekhePillSelected: {
+    backgroundColor: '#DC2626', // Red 'हटाएं' button when active
   },
   btnDekheText: {
     color: '#FFFFFF',

@@ -18,14 +18,17 @@
     "expo-haptics": "*",
     "expo-image-picker": "~58.0.10",
     "expo-linear-gradient": "*",
+    "expo-sharing": "^58.0.24",
     "expo-speech": "*",
     "expo-status-bar": "*",
+    "firebase": "^13.4.0",
     "lottie-react-native": "^7.5.1",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-gesture-handler": "*",
     "react-native-safe-area-context": "*",
-    "react-native-screens": "*"
+    "react-native-screens": "*",
+    "react-native-view-shot": "^6.4.0"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

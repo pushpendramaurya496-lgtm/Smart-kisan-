@@ -17,13 +17,39 @@ export const CloudinaryService = {
     }
 
     try {
-      // 1. Prepare filename and MIME type
+      // 1. If image is a Base64 Data URI, upload via fast, reliable JSON POST
+      if (typeof imageUri === 'string' && imageUri.startsWith('data:image')) {
+        const response = await fetch(`${API_BASE_URL}/upload/single`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            image: imageUri,
+            folder: options.folder || 'profiles',
+          }),
+        });
+
+        const data = await response.json();
+        if (response.ok && data.success && data.data) {
+          return {
+            success: true,
+            url: data.data.secure_url || data.data.url,
+            public_id: data.data.public_id,
+            format: data.data.format,
+            bytes: data.data.bytes,
+          };
+        }
+      }
+
+      // 2. Prepare filename and MIME type for multipart
       const filename = imageUri.split('/').pop() || `img_${Date.now()}.jpg`;
       const match = /\.(\w+)$/.exec(filename);
       const ext = match ? match[1].toLowerCase() : 'jpg';
       const mimeType = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
 
-      // 2. Build multipart/form-data
+      // 3. Build multipart/form-data
       const formData = new FormData();
       formData.append('file', {
         uri: imageUri,
@@ -35,7 +61,7 @@ export const CloudinaryService = {
         formData.append('folder', options.folder);
       }
 
-      // 3. Post to backend upload endpoint
+      // 4. Post to backend upload endpoint
       const response = await fetch(`${API_BASE_URL}/upload/single`, {
         method: 'POST',
         headers: {

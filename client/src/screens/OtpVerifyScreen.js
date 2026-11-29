@@ -20,16 +20,23 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const isTablet = SCREEN_WIDTH >= 600;
 
 export const OtpVerifyScreen = ({ navigation, route }) => {
-  const { phone = '', devOtp = '1234', mode = 'otp' } = route.params || {};
+  const { phone = '', devOtp = '123456', mode = 'otp' } = route.params || {};
   const { t, syncLoggedInUser } = useChakki();
   const insets = useSafeAreaInsets();
 
-  const [otp, setOtp] = useState(['', '', '', '']);
+  const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [timer, setTimer] = useState(60);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const inputRefs = [useRef(null), useRef(null), useRef(null), useRef(null)];
+  const inputRefs = [
+    useRef(null),
+    useRef(null),
+    useRef(null),
+    useRef(null),
+    useRef(null),
+    useRef(null),
+  ];
 
   // 60-second countdown
   useEffect(() => {
@@ -48,7 +55,7 @@ export const OtpVerifyScreen = ({ navigation, route }) => {
     if (errorMsg) setErrorMsg('');
 
     // Auto-focus to next box
-    if (cleaned && index < 3) {
+    if (cleaned && index < 5) {
       inputRefs[index + 1].current?.focus();
     }
   };
@@ -60,9 +67,9 @@ export const OtpVerifyScreen = ({ navigation, route }) => {
   };
 
   const handleVerify = async () => {
-    const fullOtp = otp.join('');
-    if (fullOtp.length !== 4) {
-      setErrorMsg('कृपया पूरा 4-अंकीय OTP दर्ज करें');
+    const fullOtp = otp.join('').trim();
+    if (fullOtp.length < 4) {
+      setErrorMsg('कृपया 6-अंकीय OTP दर्ज करें');
       try {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       } catch (e) {}
@@ -155,7 +162,7 @@ export const OtpVerifyScreen = ({ navigation, route }) => {
 
         {/* Demo Helper Badge */}
         <View style={styles.demoBadge}>
-          <Text style={styles.demoBadgeText}>💡 {t('demoCodeBadge')}</Text>
+          <Text style={styles.demoBadgeText}>💡 {t('demoCodeBadge') || `टेस्टिंग OTP कोड: ${devOtp}`}</Text>
         </View>
 
         {/* 4 OTP Digit Input Boxes */}
@@ -288,15 +295,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 20,
+    gap: 6,
   },
   otpBox: {
-    width: (SCREEN_WIDTH - 48 - 36) / 4,
-    height: 64,
-    borderRadius: 18,
+    flex: 1,
+    height: 58,
+    borderRadius: 14,
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
     borderColor: '#CBD5E1',
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '900',
     color: '#0F172A',
     elevation: 2,

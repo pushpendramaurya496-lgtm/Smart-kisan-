@@ -1,18 +1,30 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Alert, Linking, Share, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import { captureRef } from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
 import { Colors } from '../constants/colors';
 import { SpeechService } from '../services/speechService';
 import { useChakki } from '../context/ChakkiContext';
 
 export const BillPrintScreen = ({ navigation, route }) => {
-  const { language, currentUser } = useChakki();
+  const { language, currentUser, customers } = useChakki();
   const insets = useSafeAreaInsets();
   const topSafePadding = Math.max(insets.top, 44);
 
+  const receiptRef = useRef(null);
+  const [isSharing, setIsSharing] = useState(false);
+
   const params = route?.params || {};
   const entry = params.entry || params;
+
+  // If customerId is provided or customer passed, resolve from customers list if needed
+  const matchedCustomer = params.customer || (params.customerId ? (customers || []).find(c =>
+    String(c.id) === String(params.customerId) ||
+    String(c._id) === String(params.customerId) ||
+    String(c.customerId) === String(params.customerId)
+  ) : null);
 
   // Format today's date if not provided
   const todayFormatted = (() => {
@@ -23,44 +35,185 @@ export const BillPrintScreen = ({ navigation, route }) => {
     return `${day}-${month}-${year}`;
   })();
 
+  const customerName = entry.customerName || entry.name || matchedCustomer?.name || matchedCustomer?.customerName || 'ग्राहक';
+  const village = entry.village || matchedCustomer?.village || '';
+  const phone = entry.phone || matchedCustomer?.phone || '';
+  const item = entry.itemLabel || entry.item || matchedCustomer?.lastMilledItem || matchedCustomer?.lastItemMilled || (entry.cropType === 'OIL' ? 'सरसों (तेल)' : entry.cropType === 'MASALA' ? 'मसाला पिसाई' : 'गेहूं पिसाई');
+
+  const weightKg = Number(entry.weightKg !== undefined ? entry.weightKg : (entry.weight !== undefined ? entry.weight : (matchedCustomer?.weightKg || matchedCustomer?.totalPisaiKg || 0)));
+  const ratePerKg = Number(entry.ratePerKg !== undefined ? entry.ratePerKg : (entry.rate !== undefined ? entry.rate : (matchedCustomer?.ratePerKg || matchedCustomer?.rate || 3.5)));
+
+  let totalAmount = Number(
+    entry.totalAmount !== undefined ? entry.totalAmount :
+    (entry.total !== undefined ? entry.total :
+    (matchedCustomer?.totalAmount || (matchedCustomer?.history && matchedCustomer.history[0]?.total) || 0))
+  );
+  if (!totalAmount && weightKg > 0 && ratePerKg > 0) {
+    totalAmount = Math.round(weightKg * ratePerKg * 100) / 100;
+  }
+
+  const pendingAmount = Number(
+    entry.pendingAmount !== undefined ? entry.pendingAmount :
+    (entry.pending !== undefined ? entry.pending :
+    (matchedCustomer?.pendingBalance !== undefined ? matchedCustomer.pendingBalance : 0))
+  );
+
+  let paidAmount = 0;
+  if (entry.paidAmount !== undefined && entry.paidAmount !== null) {
+    paidAmount = Number(entry.paidAmount);
+  } else if (entry.amountPaid !== undefined && entry.amountPaid !== null) {
+    paidAmount = Number(entry.amountPaid);
+  } else if (entry.advancePaid !== undefined && entry.advancePaid !== null) {
+    paidAmount = Number(entry.advancePaid);
+  } else if (matchedCustomer?.amountPaid !== undefined && matchedCustomer?.amountPaid !== null) {
+    paidAmount = Number(matchedCustomer.amountPaid);
+  } else if (matchedCustomer?.history && matchedCustomer.history[0]?.amountPaid !== undefined) {
+    paidAmount = Number(matchedCustomer.history[0].amountPaid);
+  } else {
+    paidAmount = Math.max(0, Math.round((totalAmount - pendingAmount) * 100) / 100);
+  }
+
+  if (totalAmount < (paidAmount + pendingAmount) && (paidAmount + pendingAmount) > 0) {
+    totalAmount = Math.round((paidAmount + pendingAmount) * 100) / 100;
+  }
+
   const billData = {
     millName: currentUser?.profile?.chakkiName || entry.millName || 'Chakki Smart AI',
     millTagline: entry.millTagline || 'आटा चक्की एवं मिल',
     millPhone: currentUser?.phone || '',
-    customerName: entry.customerName || entry.name || 'ग्राहक',
-    item: entry.itemLabel || entry.item || (entry.cropType === 'OIL' ? 'सरसों (तेल)' : entry.cropType === 'MASALA' ? 'मसाला पिसाई' : 'गेहूं (पिसाई)'),
-    weightKg: entry.weightKg !== undefined ? entry.weightKg : (entry.weight !== undefined ? entry.weight : 0),
-    ratePerKg: entry.ratePerKg !== undefined ? entry.ratePerKg : (entry.rate !== undefined ? entry.rate : 0),
-    totalAmount: entry.totalAmount !== undefined ? entry.totalAmount : (entry.total !== undefined ? entry.total : 0),
-    pendingAmount: entry.pendingAmount !== undefined ? entry.pendingAmount : (entry.pending !== undefined ? entry.pending : 0),
+    customerName,
+    village,
+    phone,
+    item,
+    weightKg,
+    ratePerKg,
+    totalAmount,
+    paidAmount,
+    pendingAmount,
     date: entry.date || todayFormatted,
-    status: entry.status || (entry.pendingAmount > 0 ? 'भुगतान बाकी' : 'भुगतान चुकता'),
+    status: entry.status || (pendingAmount > 0 ? 'भुगतान बाकी' : 'भुगतान चुकता'),
   };
 
-  const handleWhatsAppShare = () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    SpeechService.speak(`${billData.customerName} को WhatsApp पर बिल भेज दिया गया है।`);
-    Alert.alert(
-      'WhatsApp Sent!',
-      `नमस्ते ${billData.customerName} जी, आपका बिल तैयार है। कुल राशि: ₹${billData.totalAmount} (बाकी)। PDF इनवॉइस भेज दी गई है।`
-    );
+  const cleanPhone = (billData.phone || '').replace(/\D/g, '');
+  const hasValidPhone = cleanPhone.length >= 10;
+  const targetPhone = hasValidPhone ? (cleanPhone.startsWith('91') && cleanPhone.length === 12 ? cleanPhone : `91${cleanPhone.slice(-10)}`) : null;
+
+  const getBillTextMessage = () => {
+    const payStatus = billData.pendingAmount > 0
+      ? `⚠️ बाकी बकाया: ₹${billData.pendingAmount} (बाकी)`
+      : `✓ पूर्ण भुगतान चुकता`;
+
+    return `🌾 *${billData.millName}* 🌾
+${billData.millTagline}
+${billData.millPhone ? '📞 मो: +91 ' + billData.millPhone + '\n' : ''}━━━━━━━━━━━━━━━━━━━━
+🧾 *पिसाई बिल रसीद*
+━━━━━━━━━━━━━━━━━━━━
+👤 ग्राहक: *${billData.customerName}*
+${billData.village ? '📍 गांव: ' + billData.village + '\n' : ''}${billData.phone ? '📱 मोबाइल: ' + billData.phone + '\n' : ''}🌾 सामान: *${billData.item}*
+⚖️ वजन: *${billData.weightKg} kg*
+💰 रेट: *₹${billData.ratePerKg} / kg*
+━━━━━━━━━━━━━━━━━━━━
+💵 कुल राशि: *₹${billData.totalAmount}*
+✅ जमा पैसा: *₹${billData.paidAmount}*
+${payStatus}
+━━━━━━━━━━━━━━━━━━━━
+📅 दिनांक: ${billData.date}
+
+🙏 *धन्यवाद! फिर सेवा का अवसर दें।*`;
   };
 
-  const handlePrint = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    SpeechService.speak('प्रिंटर को बिल भेज दिया गया है।');
-    Alert.alert(
-      'Bluetooth Printer',
-      `बिल प्रिंट हो रहा है...\nग्राहक: ${billData.customerName}\nराशि: ₹${billData.totalAmount} (बाकी)`
-    );
+  // 1. Send receipt photo via WhatsApp / Share sheet
+  const handleWhatsAppShare = async () => {
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      setIsSharing(true);
+      SpeechService.speak('रसीद WhatsApp पर शेयर की जा रही है');
+
+      let imageUri = null;
+      if (receiptRef.current) {
+        try {
+          imageUri = await captureRef(receiptRef, {
+            format: 'png',
+            quality: 1.0,
+            result: 'tmpfile',
+          });
+        } catch (captureErr) {
+          console.warn('captureRef error:', captureErr);
+        }
+      }
+
+      const isAvailable = await Sharing.isAvailableAsync().catch(() => false);
+      if (imageUri && isAvailable) {
+        await Sharing.shareAsync(imageUri, {
+          mimeType: 'image/png',
+          dialogTitle: `${billData.customerName} की बिल रसीद (WhatsApp)`,
+          UTI: 'public.png',
+        });
+        setIsSharing(false);
+        return;
+      }
+
+      // Fallback: direct WhatsApp URL or general share
+      const message = getBillTextMessage();
+      if (targetPhone) {
+        const whatsappUrl = `whatsapp://send?phone=${targetPhone}&text=${encodeURIComponent(message)}`;
+        const canOpen = await Linking.canOpenURL(whatsappUrl).catch(() => false);
+        if (canOpen) {
+          await Linking.openURL(whatsappUrl);
+          setIsSharing(false);
+          return;
+        }
+      }
+
+      await Share.share({
+        message,
+        title: `${billData.customerName} की चक्की रसीद`,
+      });
+    } catch (e) {
+      console.warn('handleWhatsAppShare error:', e);
+      Alert.alert('शेयर नहीं हो सका', 'कृपया जांचें कि फोन में WhatsApp या शेयर विकल्प उपलब्ध है।');
+    } finally {
+      setIsSharing(false);
+    }
   };
 
-  const handlePrinterSettings = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    Alert.alert(
-      'प्रिंटर सेटिंग्स (Printer Settings)',
-      '1. ब्लूटूथ थर्मल प्रिंटर (58mm / 80mm) कनेक्टेड है।\n2. स्वतः प्रिंट रसीद चालू है।'
-    );
+  // 2. Open direct WhatsApp chat with the customer phone number
+  const handleDirectWhatsAppChat = async () => {
+    if (!targetPhone) {
+      Alert.alert('मोबाइल नंबर नहीं है', 'ग्राहक का 10-अंकीय मोबाइल नंबर उपलब्ध नहीं है। कृपया "रसीद फोटो भेजें" का उपयोग करें।');
+      return;
+    }
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      const message = getBillTextMessage();
+      const whatsappUrl = `whatsapp://send?phone=${targetPhone}&text=${encodeURIComponent(message)}`;
+      const webUrl = `https://api.whatsapp.com/send?phone=${targetPhone}&text=${encodeURIComponent(message)}`;
+
+      const canOpen = await Linking.canOpenURL(whatsappUrl).catch(() => false);
+      if (canOpen) {
+        await Linking.openURL(whatsappUrl);
+      } else {
+        const canOpenWeb = await Linking.canOpenURL(webUrl).catch(() => false);
+        if (canOpenWeb) {
+          await Linking.openURL(webUrl);
+        } else {
+          Alert.alert(
+            'WhatsApp नहीं खुला',
+            `इस फोन में WhatsApp सक्रिय नहीं मिला या +91 ${cleanPhone.slice(-10)} पर WhatsApp नहीं है। क्या आप सामान्य शेयर करना चाहते हैं?`,
+            [
+              { text: 'रद्द करें', style: 'cancel' },
+              {
+                text: 'शेयर करें',
+                onPress: () => Share.share({ message, title: `${billData.customerName} का बिल` }),
+              },
+            ]
+          );
+        }
+      }
+    } catch (err) {
+      console.warn('Direct chat error:', err);
+      Alert.alert('त्रुटि', 'WhatsApp चैट खोलने में समस्या आई।');
+    }
   };
 
   return (
@@ -71,12 +224,12 @@ export const BillPrintScreen = ({ navigation, route }) => {
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} activeOpacity={0.7}>
             <Text style={styles.backText}>◀</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>{language === 'hi' ? 'बिल प्रिंट / शेयर करें' : 'Print / Share Bill'}</Text>
+          <Text style={styles.headerTitle}>{language === 'hi' ? 'बिल रसीद / WhatsApp शेयर' : 'Bill Receipt'}</Text>
           <View style={{ width: 36 }} />
         </View>
 
-        {/* Paper Invoice Receipt (Exact match to Photo 2) */}
-        <View style={styles.receiptPaper}>
+        {/* Paper Invoice Receipt (Attached to ref for photo capture) */}
+        <View ref={receiptRef} style={styles.receiptPaper} collapsable={false}>
           <View style={styles.millHeader}>
             <Text style={styles.millLogo}>🌾 {billData.millName}</Text>
             <Text style={styles.millSub}>{billData.millTagline}</Text>
@@ -95,6 +248,20 @@ export const BillPrintScreen = ({ navigation, route }) => {
               <Text style={styles.fieldValue}>: {billData.customerName}</Text>
             </View>
 
+            {Boolean(billData.village) && (
+              <View style={styles.detailRow}>
+                <Text style={styles.fieldLabel}>{language === 'hi' ? 'गांव / पता' : 'Village'}</Text>
+                <Text style={styles.fieldValue}>: {billData.village}</Text>
+              </View>
+            )}
+
+            {Boolean(billData.phone) && (
+              <View style={styles.detailRow}>
+                <Text style={styles.fieldLabel}>{language === 'hi' ? 'मोबाइल नंबर' : 'Phone'}</Text>
+                <Text style={styles.fieldValue}>: {billData.phone}</Text>
+              </View>
+            )}
+
             <View style={styles.detailRow}>
               <Text style={styles.fieldLabel}>{language === 'hi' ? 'सामान' : 'Item'}</Text>
               <Text style={styles.fieldValue}>: {billData.item}</Text>
@@ -112,52 +279,73 @@ export const BillPrintScreen = ({ navigation, route }) => {
 
             <View style={styles.solidDivider} />
 
-            {/* Total Row: 100 in RED with 'बाकी' beside it */}
+            {/* Total Row */}
             <View style={[styles.detailRow, styles.totalRow]}>
               <Text style={styles.totalLabel}>{language === 'hi' ? 'कुल राशि' : 'Total Amount'}</Text>
-              <Text style={styles.totalValueRed}>
-                : ₹{billData.totalAmount} <Text style={styles.baakiBadge}>{language === 'hi' ? '(बाकी)' : '(Due)'}</Text>
+              <Text style={styles.totalValue}>: ₹{billData.totalAmount}</Text>
+            </View>
+
+            {/* Paid Amount Row (जमा पैसा) */}
+            <View style={[styles.detailRow, styles.paidRow]}>
+              <Text style={styles.paidLabel}>💵 {language === 'hi' ? 'जमा पैसा' : 'Amount Paid'}</Text>
+              <Text style={styles.paidValue}>: ₹{billData.paidAmount}</Text>
+            </View>
+
+            {/* Remaining Due Row (बाकी बकाया) */}
+            <View style={[styles.detailRow, styles.dueRow]}>
+              <Text style={styles.dueLabel}>{language === 'hi' ? 'बाकी बकाया' : 'Remaining Due'}</Text>
+              <Text style={billData.pendingAmount > 0 ? styles.dueValueRed : styles.dueValueGreen}>
+                : ₹{billData.pendingAmount} {billData.pendingAmount > 0 ? (language === 'hi' ? '(बाकी)' : '(Due)') : (language === 'hi' ? '(चुकता ✓)' : '(Paid ✓)')}
               </Text>
             </View>
+
+            <View style={styles.dashedDivider} />
 
             <Text style={styles.dateText}>{language === 'hi' ? 'दिनांक' : 'Date'} : {billData.date}</Text>
           </View>
 
-          {/* Official Stamp Box matching Photo 2 */}
-          <View style={styles.stampBox}>
-            <Text style={styles.stampText}>{billData.status}</Text>
+          {/* Official Stamp Box */}
+          <View style={[styles.stampBox, billData.pendingAmount > 0 ? styles.stampBoxDue : styles.stampBoxPaid]}>
+            <Text style={[styles.stampText, billData.pendingAmount > 0 ? styles.stampTextDue : styles.stampTextPaid]}>
+              {billData.pendingAmount > 0 ? (language === 'hi' ? `⚠️ ₹${billData.pendingAmount} बाकी` : `⚠️ ₹${billData.pendingAmount} Due`) : (language === 'hi' ? '✓ पूर्ण भुगतान चुकता' : '✓ Full Payment Settled')}
+            </Text>
           </View>
         </View>
 
-        {/* Action Buttons matching Photo 2 */}
+        {/* Action Buttons: WhatsApp Photo + Direct Chat (Print Bill & Gear removed as requested) */}
         <View style={styles.actions}>
           <TouchableOpacity
-            style={styles.whatsappBtn}
+            style={styles.whatsappPhotoBtn}
             activeOpacity={0.88}
             onPress={handleWhatsAppShare}
+            disabled={isSharing}
           >
-            <Text style={styles.actionIcon}>💬</Text>
-            <Text style={styles.whatsappBtnText}>{language === 'hi' ? 'WhatsApp से भेजें' : 'Send via WhatsApp'}</Text>
+            {isSharing ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <>
+                <Text style={styles.actionIcon}>📸</Text>
+                <Text style={styles.whatsappBtnText}>
+                  {language === 'hi' ? 'WhatsApp पर रसीद फोटो भेजें' : 'Send Receipt Photo via WhatsApp'}
+                </Text>
+              </>
+            )}
           </TouchableOpacity>
 
-          <View style={styles.printRow}>
+          {hasValidPhone && (
             <TouchableOpacity
-              style={styles.printBtn}
+              style={styles.directChatBtn}
               activeOpacity={0.88}
-              onPress={handlePrint}
+              onPress={handleDirectWhatsAppChat}
             >
-              <Text style={styles.actionIcon}>🖨️</Text>
-              <Text style={styles.printBtnText}>{language === 'hi' ? 'प्रिंट करें' : 'Print Bill'}</Text>
+              <Text style={styles.actionIcon}>💬</Text>
+              <Text style={styles.directChatBtnText}>
+                {language === 'hi'
+                  ? `सीधे WhatsApp चैट खोलें (+91 ${cleanPhone.slice(-10)})`
+                  : `Open Direct Chat (+91 ${cleanPhone.slice(-10)})`}
+              </Text>
             </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.settingsBtn}
-              activeOpacity={0.85}
-              onPress={handlePrinterSettings}
-            >
-              <Text style={styles.settingsIcon}>⚙️</Text>
-            </TouchableOpacity>
-          </View>
+          )}
 
           <View style={styles.navRow}>
             <TouchableOpacity
@@ -273,25 +461,63 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   totalRow: {
+    paddingVertical: 2,
     marginTop: 2,
-    marginBottom: 2,
   },
   totalLabel: {
-    fontSize: 15,
-    fontWeight: '900',
+    fontSize: 14,
+    fontWeight: '800',
     color: '#0F172A',
     width: 110,
   },
-  totalValueRed: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: '#DC2626', // Red color for 100 as requested
-    flex: 1,
-  },
-  baakiBadge: {
+  totalValue: {
     fontSize: 16,
     fontWeight: '900',
-    color: '#DC2626', // 'बाकी' written in RED beside it!
+    color: '#0F172A',
+    flex: 1,
+  },
+  paidRow: {
+    backgroundColor: '#F0FDF4',
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    marginVertical: 2,
+    borderWidth: 1,
+    borderColor: '#DCFCE7',
+  },
+  paidLabel: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#047857',
+    width: 110,
+  },
+  paidValue: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#047857',
+    flex: 1,
+  },
+  dueRow: {
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+  },
+  dueLabel: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#64748B',
+    width: 110,
+  },
+  dueValueRed: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#DC2626',
+    flex: 1,
+  },
+  dueValueGreen: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#059669',
+    flex: 1,
   },
   dateText: {
     fontSize: 11,
@@ -301,33 +527,45 @@ const styles = StyleSheet.create({
   },
   stampBox: {
     alignSelf: 'center',
-    marginTop: 20,
+    marginTop: 18,
     borderWidth: 1.5,
+    borderRadius: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 7,
+  },
+  stampBoxDue: {
+    borderColor: '#EF4444',
+    backgroundColor: '#FEF2F2',
+  },
+  stampBoxPaid: {
     borderColor: '#059669',
-    borderRadius: 8,
-    paddingHorizontal: 20,
-    paddingVertical: 6,
     backgroundColor: '#F0FDF4',
   },
   stampText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '900',
+    letterSpacing: 0.3,
+  },
+  stampTextDue: {
+    color: '#DC2626',
+  },
+  stampTextPaid: {
     color: '#059669',
   },
   actions: {
     gap: 12,
     paddingTop: 8,
   },
-  whatsappBtn: {
-    backgroundColor: '#22C55E',
+  whatsappPhotoBtn: {
+    backgroundColor: '#16A34A',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 14,
     borderRadius: 24,
-    gap: 8,
+    gap: 9,
     elevation: 3,
-    shadowColor: '#22C55E',
+    shadowColor: '#16A34A',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 6,
@@ -336,44 +574,24 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '900',
     color: '#FFFFFF',
+    letterSpacing: 0.2,
   },
-  printRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  printBtn: {
-    flex: 1,
-    backgroundColor: '#2563EB',
+  directChatBtn: {
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1.5,
+    borderColor: '#16A34A',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
+    paddingVertical: 13,
     borderRadius: 24,
     gap: 8,
-    elevation: 3,
-    shadowColor: '#2563EB',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
+    elevation: 1,
   },
-  printBtnText: {
-    fontSize: 15,
-    fontWeight: '900',
-    color: '#FFFFFF',
-  },
-  settingsBtn: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: '#4B77BE',
-    justifyContent: 'center',
-    alignItems: 'center',
-    elevation: 3,
-  },
-  settingsIcon: {
-    fontSize: 22,
-    color: '#FFFFFF',
+  directChatBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#15803D',
   },
   actionIcon: {
     fontSize: 18,
