@@ -19,6 +19,7 @@ import { SpeechService } from '../services/speechService';
 import { DashboardApiService } from '../services/dashboardApiService';
 import { ChakkiCalendarModal } from '../components/ChakkiCalendarModal';
 import { useChakki } from '../context/ChakkiContext';
+import { localizeItemName, localizeTimeStr } from '../constants/translations';
 
 const { width } = Dimensions.get('window');
 
@@ -96,7 +97,8 @@ const EMPTY_MILLING = {
 export const TodayMillingDashboardScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const topSafePadding = Math.max(insets.top || 0, 42);
-  const { stats, customers: contextCustomers } = useChakki();
+  const { stats, customers: contextCustomers, t, language } = useChakki();
+  const isEnglish = language === 'en';
 
   const [selectedPeriod, setSelectedPeriod] = useState('today');
   const [customDateIso, setCustomDateIso] = useState(null);
@@ -280,8 +282,8 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
 
     return {
       id: catMeta.id,
-      name: catMeta.name,
-      customers: `${custCount} ग्राहक`,
+      name: isEnglish ? localizeItemName(catMeta.name, language) : catMeta.name,
+      customers: `${custCount} ${isEnglish ? 'Customers' : 'ग्राहक'}`,
       weight: `${wt % 1 === 0 ? wt : wt.toFixed(1)} KG`,
       amount: `₹${formatCleanCurrency(amt)}`,
       img: catMeta.img,
@@ -339,7 +341,7 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
 
   const handleTabPress = (tabId) => {
     if (tabId === 'home') navigation.navigate('Home');
-    else if (tabId === 'khata') navigation.navigate('GrahakKhata');
+    else if (tabId === 'khata') navigation.navigate('TotalCustomer');
     else if (tabId === 'bill') navigation.navigate('BillPrint', { customerId: 'c1' });
     else if (tabId === 'history') navigation.navigate('DeliveryHistory');
     else if (tabId === 'settings') navigation.navigate('Settings');
@@ -372,8 +374,8 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
               resizeMode="contain"
             />
             <View style={styles.headerTitleColumn}>
-              <Text style={styles.headerMainTitle}>Today Milling</Text>
-              <Text style={styles.headerSubtitle}>आज की पिसाई का पूरा हिसाब</Text>
+              <Text style={styles.headerMainTitle}>{isEnglish ? "Today's Milling" : 'Today Milling'}</Text>
+              <Text style={styles.headerSubtitle}>{isEnglish ? "Complete breakdown of today's milling" : 'आज की पिसाई का पूरा हिसाब'}</Text>
             </View>
           </View>
 
@@ -411,7 +413,7 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
             <SearchMagnifierIcon />
             <TextInput
               style={styles.searchInput}
-              placeholder="नाम या गाँव खोजें..."
+              placeholder={isEnglish ? 'Search by name or village...' : 'नाम या गाँव खोजें...'}
               placeholderTextColor="#778294"
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -433,14 +435,14 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
             <View style={styles.summaryRow}>
               {/* Card 1: आज की कुल पिसाई (Mint Green Background) */}
               <View style={[styles.summaryCard, styles.cardMintBg]}>
-                <Text style={styles.cardLabelMint}>आज की कुल पिसाई</Text>
+                <Text style={styles.cardLabelMint}>{isEnglish ? "Today's Total Milling" : 'आज की कुल पिसाई'}</Text>
                 <Text style={styles.cardValueLarge}>{currentData.totalPisai}</Text>
               </View>
 
               {/* Card 2: कुल ग्राहक (Light Grey Background with Green Users Icon) */}
               <View style={[styles.summaryCard, styles.cardGreyBg]}>
                 <View style={styles.cardTextCol}>
-                  <Text style={styles.cardLabelGrey}>कुल ग्राहक</Text>
+                  <Text style={styles.cardLabelGrey}>{t('dashboardTotalCustomers')}</Text>
                   <Text style={styles.cardValueLarge}>{currentData.totalCustomers}</Text>
                 </View>
                 <Image
@@ -461,7 +463,7 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
                   resizeMode="contain"
                 />
                 <View style={[styles.cardTextCol, { marginLeft: 10 }]}>
-                  <Text style={styles.cardLabelGrey}>कुल कमाई</Text>
+                  <Text style={styles.cardLabelGrey}>{t('dashboardTotalEarnings')}</Text>
                   <Text style={styles.cardValueSemiBold}>{currentData.totalEarnings}</Text>
                 </View>
               </View>
@@ -474,7 +476,7 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
                   resizeMode="contain"
                 />
                 <View style={[styles.cardTextCol, { marginLeft: 10 }]}>
-                  <Text style={styles.cardLabelGrey}>कुल प्राप्त पैसा</Text>
+                  <Text style={styles.cardLabelGrey}>{isEnglish ? 'Total Money Received' : 'कुल प्राप्त पैसा'}</Text>
                   <Text style={styles.cardValueSemiBold}>{currentData.totalReceived}</Text>
                 </View>
               </View>
@@ -484,7 +486,7 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
           {/* ── 4. MILLING DETAILS SECTION ("पिसाई का विवरण") ── */}
           <View style={styles.detailsSectionHeader}>
             <View style={styles.greenAccentBar} />
-            <Text style={styles.detailsSectionTitle}>पिसाई का विवरण</Text>
+            <Text style={styles.detailsSectionTitle}>{isEnglish ? 'Milling Details' : 'पिसाई का विवरण'}</Text>
           </View>
 
           {/* Horizontal Detail Cards for All Milling Services */}

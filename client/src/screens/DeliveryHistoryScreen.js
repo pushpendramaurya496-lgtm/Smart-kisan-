@@ -22,6 +22,7 @@ import { SpeechService } from '../services/speechService';
 import { useChakki } from '../context/ChakkiContext';
 import { getCustomerTimestamp } from '../utils/customerTimestampHelper';
 import { ChakkiCalendarModal } from '../components/ChakkiCalendarModal';
+import { localizeItemName, localizeTimeStr } from '../constants/translations';
 
 // Clean number formatting
 const formatCleanNum = (val) => {
@@ -242,7 +243,8 @@ const REFERENCE_SAMPLE_DELIVERIES = [
 export const DeliveryHistoryScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const topSafePadding = Math.max(insets.top || 0, 36) + 4;
-  const { customers: contextCustomers, lastDeliveryTimestamp } = useChakki();
+  const { customers: contextCustomers, lastDeliveryTimestamp, t, language } = useChakki();
+  const isEnglish = language === 'en';
 
   // Active time filter tab: 'today' | 'weekly' | 'monthly' | 'all'
   const [activeTab, setActiveTab] = useState('today');
@@ -475,7 +477,7 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
   // Bottom dock navigation
   const handleDockTabPress = (tabId) => {
     if (tabId === 'home') navigation.navigate('Home');
-    else if (tabId === 'khata') navigation.navigate('GrahakKhata');
+    else if (tabId === 'khata') navigation.navigate('TotalCustomer');
     else if (tabId === 'bill') navigation.navigate('BillPrint', { customerId: 'c1' });
     else if (tabId === 'history') {
       // Already on history
@@ -531,7 +533,7 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
               {resolved.customerName}{resolved.village ? ` · ${resolved.village}` : ''}
             </Text>
             <Text style={styles.customerSubDetails} numberOfLines={1}>
-              {resolved.itemLabel} · {formatCleanNum(item.weightKg)} KG · {item.deliveryTimeStr || 'आज'}
+              {localizeItemName(resolved.itemLabel, language)} · {formatCleanNum(item.weightKg)} KG · {localizeTimeStr(item.deliveryTimeStr || (isEnglish ? 'Today' : 'आज'), language)}
             </Text>
           </View>
 
@@ -539,12 +541,12 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
           <View style={styles.customerRightCol}>
             {isPaid ? (
               <Text style={styles.amountPaidText}>
-                ₹{formatCleanNum(item.totalAmount || item.amountPaid)} (जमा)
+                ₹{formatCleanNum(item.totalAmount || item.amountPaid)} {t('labelPaidSuffix')}
               </Text>
             ) : (
               <View style={styles.amountPendingPill}>
                 <Text style={styles.amountPendingText}>
-                  ₹{formatCleanNum(item.pendingAmount)} (बाकी)
+                  ₹{formatCleanNum(item.pendingAmount)} {t('labelDueSuffix')}
                 </Text>
               </View>
             )}
@@ -552,7 +554,7 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
             {/* Light Green Rounded Status Badge */}
             <View style={styles.statusBadgePill}>
               <Text style={styles.statusBadgeCheck}>✓</Text>
-              <Text style={styles.statusBadgeText}> ले जा चुके</Text>
+              <Text style={styles.statusBadgeText}> {t('statusDelivered')}</Text>
             </View>
           </View>
         </TouchableOpacity>
@@ -582,8 +584,8 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
 
           {/* Center: Title & Subtitle */}
           <View style={styles.headerTitleCenter}>
-            <Text style={styles.headerMainTitle}>डिलीवरी हिस्ट्री</Text>
-            <Text style={styles.headerSubtitle}>सामान ले जा चुके ग्राहकों का रिकॉर्ड</Text>
+            <Text style={styles.headerMainTitle}>{t('deliveryHistoryTitle')}</Text>
+            <Text style={styles.headerSubtitle}>{t('deliveryHistorySub')}</Text>
           </View>
 
           {/* Right: Calendar Icon inside Rounded Square Button */}
@@ -628,12 +630,12 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
           {[
             {
               key: 'today',
-              label: customDateLabel ? customDateLabel.split(' ').slice(0, 2).join(' ') : 'Today',
+              label: customDateLabel ? customDateLabel.split(' ').slice(0, 2).join(' ') : (isEnglish ? 'Today' : 'आज'),
               icon: '📅',
             },
-            { key: 'weekly', label: 'Weekly' },
-            { key: 'monthly', label: 'Monthly' },
-            { key: 'all', label: 'All' },
+            { key: 'weekly', label: isEnglish ? 'Weekly' : 'इस सप्ताह' },
+            { key: 'monthly', label: isEnglish ? 'Monthly' : 'इस माह' },
+            { key: 'all', label: isEnglish ? 'All' : 'सभी' },
           ].map((tab) => {
             const isSelected = activeTab === tab.key;
             return (
@@ -670,12 +672,12 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
             <Text style={styles.summaryCheckMark}>✓</Text>
           </View>
 
-          {/* Center: "कुल डिलीवरी" */}
-          <Text style={styles.summaryTitle}>कुल डिलीवरी</Text>
+          {/* Center: "Total Deliveries" */}
+          <Text style={styles.summaryTitle}>{t('deliveryTotalCard')}</Text>
 
-          {/* Right: Total Customer Count, e.g. "2 ग्राहक" */}
+          {/* Right: Total Customer Count, e.g. "7 Customers" */}
           <Text style={styles.summaryCount}>
-            {filteredDeliveries.length} ग्राहक
+            {filteredDeliveries.length} {t('customersCountSuffix')}
           </Text>
         </View>
 
@@ -684,7 +686,7 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
           <Text style={styles.searchIcon}>🔍</Text>
           <TextInput
             style={styles.searchInput}
-            placeholder="नाम या गाँव से खोजें..."
+            placeholder={t('deliverySearchPlaceholder')}
             placeholderTextColor="#94A3B8"
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -712,10 +714,10 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
         <View style={styles.recordHeadingRow}>
           <View style={styles.recordHeadingLeft}>
             <View style={styles.headingGreenBar} />
-            <Text style={styles.recordHeadingText}>डिलीवरी रिकॉर्ड</Text>
+            <Text style={styles.recordHeadingText}>{t('deliveryRecordsHeading')}</Text>
           </View>
           <View style={styles.sortTogglePill}>
-            <Text style={styles.sortToggleText}>⚡ हाल ही में ले गए</Text>
+            <Text style={styles.sortToggleText}>{t('recentlyTakenBadge')}</Text>
           </View>
         </View>
 
@@ -730,11 +732,11 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
           ) : (
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyEmoji}>📦</Text>
-              <Text style={styles.emptyTitle}>कोई डिलीवरी रिकॉर्ड नहीं मिला</Text>
+              <Text style={styles.emptyTitle}>{t('noDeliveryRecords')}</Text>
               <Text style={styles.emptySubtitle}>
                 {searchQuery
-                  ? `"${searchQuery}" से कोई ग्राहक नहीं मिला`
-                  : 'इस अवधि में कोई माल ले जाने का रिकॉर्ड नहीं है'}
+                  ? (isEnglish ? `No customer found matching "${searchQuery}"` : `"${searchQuery}" से कोई ग्राहक नहीं मिला`)
+                  : t('noDeliverySub')}
               </Text>
             </View>
           )}
@@ -787,7 +789,7 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
               {/* Status Pills */}
               <View style={styles.modalPillsRow}>
                 <View style={styles.modalDeliveredBadge}>
-                  <Text style={styles.modalDeliveredBadgeText}>✓ सामान ले जा चुके</Text>
+                  <Text style={styles.modalDeliveredBadgeText}>✓ {t('statusDelivered')}</Text>
                 </View>
                 <View
                   style={[
@@ -801,7 +803,7 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
                       selectedRecord.isPaid ? styles.modalPaidBadgeText : styles.modalPendingBadgeText,
                     ]}
                   >
-                    {selectedRecord.isPaid ? '✓ पूरा चुकता' : `₹${selectedRecord.pendingAmount} बाकी`}
+                    {selectedRecord.isPaid ? (isEnglish ? '✓ Fully Cleared' : '✓ पूरा चुकता') : `₹${selectedRecord.pendingAmount} ${t('labelDueSuffix')}`}
                   </Text>
                 </View>
               </View>
@@ -809,39 +811,39 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
               {/* Bill & Delivery Breakdown */}
               <View style={styles.modalBreakdownBox}>
                 <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>फसल / पिसाई:</Text>
-                  <Text style={styles.modalDetailVal}>{selectedRecord.itemLabel}</Text>
+                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Item / Milling:' : 'फसल / पिसाई:'}</Text>
+                  <Text style={styles.modalDetailVal}>{localizeItemName(selectedRecord.itemLabel, language)}</Text>
                 </View>
                 <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>कुल वजन:</Text>
+                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Total Weight:' : 'कुल वजन:'}</Text>
                   <Text style={styles.modalDetailVal}>{formatCleanNum(selectedRecord.weightKg)} KG</Text>
                 </View>
                 <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>प्रति किलो दर:</Text>
+                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Rate per KG:' : 'प्रति किलो दर:'}</Text>
                   <Text style={styles.modalDetailVal}>₹{formatCleanNum(selectedRecord.ratePerKg || 3)} / KG</Text>
                 </View>
                 <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>कुल बिल राशि:</Text>
+                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Total Bill:' : 'कुल बिल राशि:'}</Text>
                   <Text style={styles.modalDetailValBold}>₹{formatCleanNum(selectedRecord.totalAmount)}</Text>
                 </View>
                 <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>जमा किया गया:</Text>
+                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Amount Paid:' : 'जमा किया गया:'}</Text>
                   <Text style={[styles.modalDetailVal, { color: '#15803D' }]}>
                     ₹{formatCleanNum(selectedRecord.amountPaid || (selectedRecord.isPaid ? selectedRecord.totalAmount : 0))}
                   </Text>
                 </View>
                 <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>शेष बाकी:</Text>
+                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Remaining Due:' : 'शेष बाकी:'}</Text>
                   <Text style={[styles.modalDetailValBold, { color: selectedRecord.pendingAmount > 0 ? '#DC2626' : '#15803D' }]}>
                     ₹{formatCleanNum(selectedRecord.pendingAmount || 0)}
                   </Text>
                 </View>
                 <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>डिलीवरी समय:</Text>
-                  <Text style={styles.modalDetailVal}>{selectedRecord.deliveryTimeStr || 'आज'}</Text>
+                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Delivery Time:' : 'डिलीवरी समय:'}</Text>
+                  <Text style={styles.modalDetailVal}>{localizeTimeStr(selectedRecord.deliveryTimeStr || (isEnglish ? 'Today' : 'आज'), language)}</Text>
                 </View>
                 <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>टोकन नंबर:</Text>
+                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Token #:' : 'टोकन नंबर:'}</Text>
                   <Text style={styles.modalDetailVal}>#{selectedRecord.tokenNumber || '1'}</Text>
                 </View>
               </View>
@@ -853,7 +855,7 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
                   onPress={() => handleShareReceipt(selectedRecord)}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.modalShareBtnText}>📲 WhatsApp रसीद</Text>
+                  <Text style={styles.modalShareBtnText}>{isEnglish ? '📲 WhatsApp Receipt' : '📲 WhatsApp रसीद'}</Text>
                 </TouchableOpacity>
 
                 {selectedRecord.phone ? (

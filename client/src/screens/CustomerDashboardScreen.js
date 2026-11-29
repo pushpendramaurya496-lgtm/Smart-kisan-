@@ -21,6 +21,7 @@ import { SpeechService } from '../services/speechService';
 import { StorageService } from '../services/storageService';
 import { EntryApiService } from '../services/entryApiService';
 import { useChakki } from '../context/ChakkiContext';
+import { localizeItemName, localizeTimeStr } from '../constants/translations';
 
 const formatCleanNum = (val) => {
   if (val === undefined || val === null || isNaN(val)) return '0';
@@ -31,7 +32,8 @@ const formatCleanNum = (val) => {
 export const CustomerDashboardScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const topSafePadding = Math.max(insets.top || 0, 36) + 4;
-  const { recordCustomerPayment, markOrderDelivered, refreshStats } = useChakki();
+  const { customers: contextCustomers, recordCustomerPayment, markOrderDelivered, refreshStats, t, language } = useChakki();
+  const isEnglish = language === 'en';
 
   const passedCustomer = route?.params?.customer || {};
   const customerId = route?.params?.customerId || passedCustomer.id || 'c1';
@@ -65,20 +67,151 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
     }
   };
 
-  const customer = dashboardData?.customer || passedCustomer || {
-    name: '',
-    village: '',
-    phone: '',
-    pendingBalance: 0,
+  // Match in contextCustomers from useChakki()
+  const matchedContextCustomer = (contextCustomers || []).find((c) => {
+    const cId = String(c.id || c._id || c.customerId || '').toLowerCase();
+    const targetId = String(customerId || passedCustomer?.id || passedCustomer?.customerId || '').toLowerCase();
+    const cName = (c.name || c.customerName || '').trim().toLowerCase();
+    const targetName = (passedCustomer?.name || '').trim().toLowerCase();
+    return (targetId && cId === targetId) || (targetName && cName && cName === targetName);
+  });
+
+  // 1. Resolve human-readable customer name (never show cust_... ID!)
+  const rawApiName = dashboardData?.customer?.name || '';
+  const isApiPlaceholder = !rawApiName || rawApiName.startsWith('cust_') || rawApiName.startsWith('entry_') || rawApiName === customerId;
+
+  const resolvedName = (
+    (!isApiPlaceholder ? rawApiName : '') ||
+    passedCustomer?.name ||
+    passedCustomer?.customerName ||
+    matchedContextCustomer?.name ||
+    matchedContextCustomer?.customerName ||
+    (isEnglish ? 'Customer' : 'ग्राहक')
+  );
+
+  // 2. Resolve Village (never hardcode 'रामपुर'!)
+  const rawVillage = (
+    dashboardData?.customer?.village ||
+    passedCustomer?.village ||
+    matchedContextCustomer?.village ||
+    ''
+  ).trim();
+  const displayVillage = rawVillage || (isEnglish ? 'Village not recorded' : 'गाँव दर्ज नहीं');
+
+  // 3. Resolve Phone (never hardcode '+91 98765 43210'!)
+  const rawPhone = (
+    dashboardData?.customer?.phone ||
+    passedCustomer?.phone ||
+    matchedContextCustomer?.phone ||
+    ''
+  ).trim();
+  const cleanPhone = rawPhone.replace(/\D/g, '');
+  const displayPhone = cleanPhone.length >= 10
+    ? `+91 ${cleanPhone.slice(-10)}`
+    : (rawPhone ? rawPhone : (isEnglish ? 'Mobile not recorded' : 'मोबाइल दर्ज नहीं'));
+
+  // 4. Resolve History & Receipts (रसीद)
+  let effectiveHistory = (dashboardData?.history && dashboardData.history.length > 0)
+    ? dashboardData.history
+    : (passedCustomer?.history && passedCustomer.history.length > 0)
+      ? passedCustomer.history
+      : (matchedContextCustomer?.history && matchedContextCustomer.history.length > 0)
+        ? matchedContextCustomer.history
+        : [];
+
+  // 5. Effective financial numbers
+  // Prioritize active dashboardData if available; otherwise matchedContextCustomer; then passedCustomer
+  const pendingNum = dashboardData?.financialSummary?.pendingBalance !== undefined
+    ? Number(dashboardData.financialSummary.pendingBalance)
+    : (matchedContextCustomer?.pendingBalance !== undefined
+        ? Number(matchedContextCustomer.pendingBalance)
+        : Number(passedCustomer?.pendingBalance || 0));
+
+  const historyPaidSum = (effectiveHistory || []).reduce((sum, h) => sum + (Number(h.amountPaid || h.paidAmount || h.paid) || 0), 0);
+  const paidNum = historyPaidSum > 0
+    ? historyPaidSum
+    : (dashboardData?.financialSummary?.totalPaid !== undefined
+        ? Number(dashboardData.financialSummary.totalPaid)
+        : Math.max(
+            Number(matchedContextCustomer?.totalPaid || matchedContextCustomer?.paid || matchedContextCustomer?.amountPaid) || 0,
+            Number(passedCustomer?.totalPaid || passedCustomer?.paid) || 0
+          ));
+
+  // Compute accurate total milled weight: prioritize sum of real order entries from history
+  const historyWeightSum = Math.round((effectiveHistory || []).reduce((sum, h) => sum + (Number(h.weightKg || h.weight) || 0), 0) * 10) / 10;
+  const weightNum = historyWeightSum > 0
+    ? historyWeightSum
+    : (Number(dashboardData?.financialSummary?.totalWeightMilledKg) ||
+       Number(matchedContextCustomer?.totalPisaiKg || matchedContextCustomer?.weightKg) ||
+       Number(passedCustomer?.totalWeightMilledKg || passedCustomer?.weightKg || parseFloat(passedCustomer?.weight)) ||
+       0);
+
+  // Real total billed: compute from sum of effective history or matched customer (never hardcoded 100)
+  const historyBilledSum = (effectiveHistory || []).reduce((sum, h) => sum + (Number(h.totalAmount || h.total) || 0), 0);
+  const billedNum = historyBilledSum > 0
+    ? historyBilledSum
+    : (Number(dashboardData?.financialSummary?.totalBilled) ||
+       Number(matchedContextCustomer?.totalBill || matchedContextCustomer?.totalAmount) ||
+       (Number(passedCustomer?.totalBilled || passedCustomer?.totalBill) > 0 && Number(passedCustomer?.totalBilled || passedCustomer?.totalBill) !== 100 ? Number(passedCustomer.totalBilled || passedCustomer.totalBill) : 0) ||
+       (weightNum > 0 ? Math.round(weightNum * (matchedContextCustomer?.ratePerKg || 4) * 10) / 10 : 0) ||
+       (pendingNum + paidNum));
+
+  // If customer has milling weight or billing, synthesize receipt if history array wasn't populated yet
+  if (effectiveHistory.length === 0 && (weightNum > 0 || billedNum > 0 || pendingNum > 0 || paidNum > 0)) {
+    const itemLabel = (
+      matchedContextCustomer?.lastItemMilled ||
+      matchedContextCustomer?.category ||
+      passedCustomer?.category ||
+      'गेहूं पिसाई'
+    );
+    effectiveHistory = [
+      {
+        id: 'rec_auto_1',
+        date: matchedContextCustomer?.lastMilledDate || passedCustomer?.dateLabel || 'आज',
+        tokenNumber: '#1',
+        itemLabel: itemLabel,
+        weightKg: weightNum,
+        ratePerKg: weightNum > 0 ? Math.round((billedNum / weightNum) * 10) / 10 : 4,
+        totalAmount: billedNum,
+        amountPaid: pendingNum === 0 ? billedNum : paidNum,
+        pendingAmount: pendingNum,
+        paymentStatus: pendingNum > 0 ? 'बाकी' : 'चुकाया',
+        isDelivered: true,
+      }
+    ];
+  }
+
+  const customer = {
+    ...(dashboardData?.customer || {}),
+    ...(matchedContextCustomer || {}),
+    ...(passedCustomer || {}),
+    id: customerId,
+    name: resolvedName,
+    village: rawVillage,
+    phone: cleanPhone || rawPhone,
+    pendingBalance: pendingNum,
+    totalBilled: billedNum,
+    totalPaid: paidNum,
+    totalWeightMilledKg: weightNum,
+    totalOrdersCount: Math.max(effectiveHistory.length, 1),
   };
-  const summary = dashboardData?.financialSummary || {
-    pendingBalance: customer.pendingBalance || 0,
-    totalBilled: 0,
-    totalPaid: 0,
-    totalWeightMilledKg: 0,
-    totalOrdersCount: 0,
+
+  const summary = {
+    pendingBalance: pendingNum,
+    totalBilled: billedNum,
+    totalPaid: paidNum,
+    totalWeightMilledKg: weightNum,
+    totalOrdersCount: (effectiveHistory && effectiveHistory.length > 0)
+      ? effectiveHistory.length
+      : Math.max(
+          Number(dashboardData?.financialSummary?.totalOrdersCount) || 0,
+          Number(passedCustomer?.totalOrdersCount) || 0,
+          1
+        ),
+    status: pendingNum > 0 ? 'बाकी' : 'चुकाया',
   };
-  const history = dashboardData?.history || [];
+
+  const history = effectiveHistory;
 
   // Handle Quick Debt Payment (Instant 0ms Optimistic UI + Background Sync)
   const handleRecordPayment = () => {
@@ -102,35 +235,61 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
 
     // 3. Immediately update local state in CustomerDashboard (0ms delay!)
     setDashboardData((prev) => {
-      if (!prev) return prev;
-      const currentBal = Number(prev.financialSummary?.pendingBalance || prev.customer?.pendingBalance || 0);
-      const newBal = Math.max(0, Math.round((currentBal - amt) * 100) / 100);
-      const newTotalPaid = Math.round(((Number(prev.financialSummary?.totalPaid) || 0) + amt) * 100) / 100;
+      const prevBal = Number(prev?.financialSummary?.pendingBalance ?? (customer.pendingBalance || 0));
+      const newBal = Math.max(0, Math.round((prevBal - amt) * 100) / 100);
+      const newTotalPaid = Math.round(((Number(prev?.financialSummary?.totalPaid ?? customer.totalPaid) || 0) + amt) * 100) / 100;
+
+      // Update past history items so their pending amounts drop and flip to 'चुकाया' immediately
+      let remainingToApply = amt;
+      const baseHistory = (prev?.history && prev.history.length > 0) ? prev.history : effectiveHistory;
+      const updatedHistory = baseHistory.map((entry) => {
+        const entryPending = Number(entry.pendingAmount) || 0;
+        const entryTotal = Number(entry.totalAmount || entry.total) || 0;
+        const entryPaid = Number(entry.amountPaid || entry.paidAmount) || 0;
+
+        if (entryPending > 0 && remainingToApply > 0) {
+          const applied = Math.min(entryPending, remainingToApply);
+          const nextPending = Math.max(0, Math.round((entryPending - applied) * 100) / 100);
+          const nextPaid = Math.round((entryPaid + applied) * 100) / 100;
+          remainingToApply = Math.max(0, remainingToApply - applied);
+          return {
+            ...entry,
+            pendingAmount: nextPending,
+            amountPaid: nextPaid,
+            paidAmount: nextPaid,
+            isPaid: nextPending === 0,
+            paymentStatus: nextPending === 0 ? 'चुकाया' : 'बाकी',
+            status: nextPending === 0 ? 'चुकाया' : 'बाकी',
+          };
+        } else if (newBal === 0) {
+          return {
+            ...entry,
+            pendingAmount: 0,
+            amountPaid: entryTotal || entryPaid,
+            paidAmount: entryTotal || entryPaid,
+            isPaid: true,
+            paymentStatus: 'चुकाया',
+            status: 'चुकाया',
+          };
+        }
+        return entry;
+      });
+
       return {
-        ...prev,
+        ...(prev || {}),
         customer: {
-          ...prev.customer,
-          pendingBalance: newBal,
-        },
-        financialSummary: {
-          ...prev.financialSummary,
+          ...((prev && prev.customer) || customer),
           pendingBalance: newBal,
           totalPaid: newTotalPaid,
+          paid: newTotalPaid,
         },
-        history: [
-          {
-            id: 'pay_' + Date.now(),
-            date: new Date().toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' }),
-            type: 'PAYMENT',
-            category: `उधार भुगतान (${payMethod === 'UPI' ? 'ऑनलाइन' : 'नकद'})`,
-            weightKg: 0,
-            totalAmount: 0,
-            amountPaid: amt,
-            pendingAmount: newBal,
-            status: 'जमा हुआ',
-          },
-          ...(prev.history || []),
-        ],
+        financialSummary: {
+          ...((prev && prev.financialSummary) || summary),
+          pendingBalance: newBal,
+          totalPaid: newTotalPaid,
+          status: newBal === 0 ? 'चुकाया' : 'बाकी',
+        },
+        history: updatedHistory,
       };
     });
 
@@ -196,7 +355,7 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
 
   // WhatsApp Share statement
   const handleShareWhatsApp = async () => {
-    const text = `🌾 *किसान साथी | चक्की स्मार्ट AI*\n━━━━━━━━━━━━━━━━━━━━\n👤 *ग्राहक बही-खाता:* ${customer.name} (📍 ${customer.village || 'रामपुर'})\n📱 *मोबाइल:* ${customer.phone || 'उपलब्ध नहीं'}\n\n📊 *खाता विवरण:*\n• कुल पिसाई वजन: ${summary.totalWeightMilledKg} kg\n• कुल बिल राशि: ₹${summary.totalBilled}\n• कुल जमा राशि: ₹${summary.totalPaid}\n${
+    const text = `🌾 *किसान साथी | चक्की स्मार्ट AI*\n━━━━━━━━━━━━━━━━━━━━\n👤 *ग्राहक बही-खाता:* ${resolvedName} (📍 ${displayVillage})\n📱 *मोबाइल:* ${displayPhone}\n\n📊 *खाता विवरण:*\n• कुल पिसाई वजन: ${summary.totalWeightMilledKg} kg\n• कुल बिल राशि: ₹${summary.totalBilled}\n• कुल जमा राशि: ₹${summary.totalPaid}\n${
       summary.pendingBalance > 0
         ? `🔴 *कुल बकाया राशि:* ₹${summary.pendingBalance} (बाकी उधार)`
         : `🟢 *खाता साफ:* कोई बकाया राशि नहीं है`
@@ -209,8 +368,8 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
 
   // Make direct phone call
   const handleCall = () => {
-    if (customer.phone) {
-      Linking.openURL(`tel:${customer.phone.replace(/\s+/g, '')}`);
+    if (cleanPhone) {
+      Linking.openURL(`tel:${cleanPhone}`);
     } else {
       Alert.alert('मोबाइल नंबर', 'ग्राहक का फोन नंबर उपलब्ध नहीं है');
     }
@@ -234,29 +393,29 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
             onPress={() => navigation.goBack()}
             activeOpacity={0.8}
           >
-            <Text style={styles.backButtonText}>◀ वापस</Text>
+            <Text style={styles.backButtonText}>{isEnglish ? '◀ Back' : '◀ वापस'}</Text>
           </TouchableOpacity>
 
           <View style={styles.headerTitleCol}>
-            <Text style={styles.headerMainTitle}>ग्राहक डैशबोर्ड</Text>
-            <Text style={styles.headerSubtitle}>खाता बही व पिछला रिकॉर्ड</Text>
+            <Text style={styles.headerMainTitle}>{isEnglish ? 'Customer Dashboard' : 'ग्राहक डैशबोर्ड'}</Text>
+            <Text style={styles.headerSubtitle}>{isEnglish ? 'Khata Ledger & History' : 'खाता बही व पिछला रिकॉर्ड'}</Text>
           </View>
 
           {/* Quick Print Icon */}
           <TouchableOpacity
             style={styles.headerPrintBtn}
             onPress={() => {
-              const weight = customer.weightKg || customer.totalPisaiKg || 25;
+              const weight = summary?.totalWeightMilledKg || weightNum || customer?.weightKg || customer?.totalPisaiKg || 0;
               const rate = customer.ratePerKg || 4;
-              const totalAmt = customer.totalAmount || (weight * rate);
+              const totalAmt = summary.totalBilled || customer.totalAmount || (weight * rate);
               const pendingAmt = summary.pendingBalance || 0;
-              const paidAmt = customer.amountPaid !== undefined ? customer.amountPaid : Math.max(0, totalAmt - pendingAmt);
+              const paidAmt = pendingAmt === 0 ? totalAmt : (summary.totalPaid !== undefined ? summary.totalPaid : Math.max(0, totalAmt - pendingAmt));
               navigation.navigate('BillPrint', {
                 customer,
                 customerId: customer.id || customer._id,
-                customerName: customer.name,
-                village: customer.village,
-                phone: customer.phone,
+                customerName: resolvedName,
+                village: displayVillage,
+                phone: displayPhone,
                 item: customer.lastMilledItem || 'गेहूं (पिसाई)',
                 weightKg: weight,
                 ratePerKg: rate,
@@ -297,20 +456,20 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
                     { color: customer.avatarColor || '#15803D' },
                   ]}
                 >
-                  {customer.avatarText || customer.name?.substring(0, 2) || 'रा'}
+                  {customer.avatarText || resolvedName?.substring(0, 2) || 'ग्रा'}
                 </Text>
               </View>
 
               <View style={styles.profileDetailsCol}>
-                <Text style={styles.profileNameText}>{customer.name}</Text>
+                <Text style={styles.profileNameText}>{resolvedName}</Text>
                 <View style={styles.profileVillageRow}>
                   <Text style={styles.profilePin}>📍</Text>
                   <Text style={styles.profileVillageText}>
-                    {customer.village || 'रामपुर'}
+                    {displayVillage}
                   </Text>
                 </View>
                 <Text style={styles.profilePhoneText}>
-                  {customer.phone || '+91 98765 43210'}
+                  {displayPhone}
                 </Text>
               </View>
             </View>
@@ -322,7 +481,7 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
                 onPress={handleCall}
                 activeOpacity={0.8}
               >
-                <Text style={styles.profileActionBtnText}>📞 कॉल करें</Text>
+                <Text style={styles.profileActionBtnText}>{isEnglish ? '📞 Call' : '📞 कॉल करें'}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -330,7 +489,7 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
                 onPress={handleShareWhatsApp}
                 activeOpacity={0.8}
               >
-                <Text style={styles.profileActionBtnText}>💬 WhatsApp हिसाब</Text>
+                <Text style={styles.profileActionBtnText}>{isEnglish ? '💬 WhatsApp Khata' : '💬 WhatsApp हिसाब'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -343,9 +502,9 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
                 <Text style={styles.statTileIcon}>🔄</Text>
               </View>
               <View style={styles.statTileContent}>
-                <Text style={styles.statTileLabel}>कुल पिसाई फेरे</Text>
+                <Text style={styles.statTileLabel}>{t('dashboardTotalVisits')}</Text>
                 <Text style={styles.statTileValue}>
-                  {summary.totalOrdersCount || (history && history.length > 0 ? history.length : 1)} बार
+                  {summary.totalOrdersCount || (history && history.length > 0 ? history.length : 1)} {isEnglish ? 'Visits' : 'बार'}
                 </Text>
               </View>
             </View>
@@ -356,7 +515,7 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
                 <Text style={styles.statTileIcon}>🧾</Text>
               </View>
               <View style={styles.statTileContent}>
-                <Text style={styles.statTileLabel}>कुल पिसाई बिल</Text>
+                <Text style={styles.statTileLabel}>{t('dashboardTotalBill')}</Text>
                 <Text style={[styles.statTileValue, { color: '#006B3C' }]}>
                   ₹{formatCleanNum(summary.totalBilled || ((Number(summary.pendingBalance) || 0) + (Number(summary.totalPaid) || 0)))}
                 </Text>
@@ -369,9 +528,9 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
                 <Text style={styles.statTileIcon}>⚖️</Text>
               </View>
               <View style={styles.statTileContent}>
-                <Text style={styles.statTileLabel}>कुल पिसाई वजन</Text>
+                <Text style={styles.statTileLabel}>{t('dashboardTotalWeight')}</Text>
                 <Text style={[styles.statTileValue, { color: '#B45309' }]}>
-                  {formatCleanNum(summary.totalWeightMilledKg || customer.totalWeightMilledKg || (customer.weightKg || (customer.weight ? parseFloat(customer.weight) : 0)) || 0)} KG
+                  {formatCleanNum(summary.totalWeightMilledKg || 0)} KG
                 </Text>
               </View>
             </View>
@@ -382,7 +541,7 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
                 <Text style={styles.statTileIcon}>✅</Text>
               </View>
               <View style={styles.statTileContent}>
-                <Text style={styles.statTileLabel}>कुल जमा रकम</Text>
+                <Text style={styles.statTileLabel}>{t('dashboardTotalPaid')}</Text>
                 <Text style={[styles.statTileValue, { color: '#15803D' }]}>
                   ₹{formatCleanNum(summary.totalPaid || 0)}
                 </Text>
@@ -413,8 +572,8 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
                   ]}
                 >
                   {summary.pendingBalance > 0
-                    ? 'वर्तमान बकाया राशि (उधारी बाकी)'
-                    : 'खाता स्थिति (कोई उधारी नहीं)'}
+                    ? (isEnglish ? 'Current Pending Dues' : 'वर्तमान बकाया राशि (उधारी बाकी)')
+                    : (isEnglish ? 'Account Status (No Dues)' : 'खाता स्थिति (कोई उधारी नहीं)')}
                 </Text>
               </View>
 
@@ -434,7 +593,7 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
                       : styles.statusTagTextGreen,
                   ]}
                 >
-                  {summary.pendingBalance > 0 ? 'उधार बाकी' : 'खाता चुकता'}
+                  {summary.pendingBalance > 0 ? t('dashboardPendingStatus') : t('dashboardClearedStatus')}
                 </Text>
               </View>
             </View>
@@ -453,8 +612,8 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
 
             <Text style={styles.pendingSubtitle}>
               {summary.pendingBalance > 0
-                ? 'यह राशि ग्राहक से अभी लेना बाकी है।'
-                : 'ग्राहक का सम्पूर्ण हिसाब चुकता है। कोई उधारी नहीं है।'}
+                ? (isEnglish ? 'This amount is currently due from customer.' : 'यह राशि ग्राहक से अभी लेना बाकी है।')
+                : (isEnglish ? 'Customer account is fully cleared. No dues pending.' : 'ग्राहक का सम्पूर्ण हिसाब चुकता है। कोई उधारी नहीं है।')}
             </Text>
 
             {/* Quick Settle Button */}
@@ -468,7 +627,7 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
                 activeOpacity={0.88}
               >
                 <Text style={styles.settleDebtBtnText}>
-                  💰 ₹ बकाया जमा करें (Pay Arrears)
+                  💰 {t('dashboardPayArrears')}
                 </Text>
               </TouchableOpacity>
             )}
@@ -479,92 +638,106 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
             <View style={styles.historyHeaderTitleRow}>
               <Text style={styles.historySectionIcon}>📋</Text>
               <Text style={styles.historySectionTitle}>
-                पिछला सम्पूर्ण रिकॉर्ड व इतिहास
+                {isEnglish ? 'Complete Past History & Records' : 'पिछला सम्पूर्ण रिकॉर्ड व इतिहास'}
               </Text>
             </View>
             <View style={styles.historyCountBadge}>
               <Text style={styles.historyCountBadgeText}>
-                {history.length} रिकॉर्ड
+                {history.length} {t('dashboardRecordSuffix')}
               </Text>
             </View>
           </View>
 
           {/* History Records List */}
           {history.length > 0 ? (
-            history.map((record, idx) => (
-              <View key={record.id || `rec_${idx}`} style={styles.historyRecordCard}>
-                <View style={styles.historyRecordTopRow}>
-                  <View style={styles.recordTokenBadge}>
-                    <Text style={styles.recordTokenText}>
-                      टोकन {record.tokenNumber || `#${idx + 1}`}
-                    </Text>
-                  </View>
-                  <Text style={styles.recordDateText}>{record.date}</Text>
-                </View>
+            history.map((record, idx) => {
+              const isCustOverallSettled = (summary.pendingBalance || 0) <= 0;
+              const displayRecordPending = isCustOverallSettled ? 0 : (Number(record.pendingAmount) || 0);
+              const isRecordPending = !isCustOverallSettled && (displayRecordPending > 0 || record.paymentStatus === 'बाकी' || record.status === 'बाकी');
+              const recTotal = Number(record.totalAmount || record.total) || 0;
+              const recPaid = isCustOverallSettled
+                ? recTotal
+                : (record.amountPaid !== undefined ? Number(record.amountPaid) : Math.max(0, recTotal - displayRecordPending));
+              const recStatus = isRecordPending ? (isEnglish ? 'Payment Due' : 'भुगतान बाकी') : (isEnglish ? 'Paid' : 'भुगतान चुकता');
 
-                <View style={styles.recordDivider} />
-
-                <View style={styles.recordDetailsRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.recordItemName}>{record.itemLabel}</Text>
-                    <Text style={styles.recordWeightRateText}>
-                      वजन: <Text style={{ fontWeight: '800', color: '#0F172A' }}>{record.weightKg} kg</Text> • दर: ₹{record.ratePerKg}/kg
-                    </Text>
-                  </View>
-
-                  <View style={styles.recordPriceCol}>
-                    <Text style={styles.recordTotalPrice}>₹{record.totalAmount}</Text>
-                    <View
-                      style={[
-                        styles.recordStatusPill,
-                        record.paymentStatus === 'बाकी'
-                          ? styles.statusPillRed
-                          : styles.statusPillGreen,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.recordStatusText,
-                          record.paymentStatus === 'बाकी'
-                            ? styles.statusTextRed
-                            : styles.statusTextGreen,
-                        ]}
-                      >
-                        {record.paymentStatus === 'बाकी'
-                          ? `₹${record.pendingAmount || record.totalAmount} बाकी`
-                          : 'चुकाया'}
+              return (
+                <View key={record.id || `rec_${idx}`} style={styles.historyRecordCard}>
+                  <View style={styles.historyRecordTopRow}>
+                    <View style={styles.recordTokenBadge}>
+                      <Text style={styles.recordTokenText}>
+                        {isEnglish ? 'Token' : 'टोकन'} {record.tokenNumber || `#${idx + 1}`}
                       </Text>
                     </View>
+                    <Text style={styles.recordDateText}>{record.date}</Text>
+                  </View>
+
+                  <View style={styles.recordDivider} />
+
+                  <View style={styles.recordDetailsRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.recordItemName}>{localizeItemName(record.itemLabel || record.item, language)}</Text>
+                      <Text style={styles.recordWeightRateText}>
+                        {isEnglish ? 'Weight:' : 'वजन:'} <Text style={{ fontWeight: '800', color: '#0F172A' }}>{record.weightKg} kg</Text> • {isEnglish ? 'Rate:' : 'दर:'} ₹{record.ratePerKg}/kg
+                      </Text>
+                    </View>
+
+                    <View style={styles.recordPriceCol}>
+                      <Text style={styles.recordTotalPrice}>₹{recTotal}</Text>
+                      <View
+                        style={[
+                          styles.recordStatusPill,
+                          isRecordPending
+                            ? styles.statusPillRed
+                            : styles.statusPillGreen,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.recordStatusText,
+                            isRecordPending
+                              ? styles.statusTextRed
+                              : styles.statusTextGreen,
+                          ]}
+                        >
+                          {isRecordPending
+                            ? `₹${displayRecordPending} ${t('labelDueSuffix')}`
+                            : (isEnglish ? '✓ Paid (Cleared)' : '✓ जमा (चुकाया)')}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Bottom Delivery note */}
+                  <View style={styles.recordFooterRow}>
+                    <Text style={styles.recordDeliveryNote}>
+                      📦 {record.isDelivered ? (isEnglish ? 'Goods Delivered' : 'माल सुपुर्द कर दिया गया') : (isEnglish ? 'Ready for Pickup' : 'तैयार है')}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() =>
+                        navigation.navigate('BillPrint', {
+                          customer,
+                          customerId: customer.id,
+                          customerName: resolvedName,
+                          village: displayVillage,
+                          phone: displayPhone,
+                          item: record.itemLabel || record.item || 'गेहूं पिसाई',
+                          weightKg: record.weightKg,
+                          ratePerKg: record.ratePerKg,
+                          totalAmount: recTotal,
+                          paidAmount: recPaid,
+                          pendingAmount: displayRecordPending,
+                          status: recStatus,
+                          tokenNumber: record.tokenNumber?.replace('#', '') || `${idx + 1}`,
+                          date: record.date,
+                        })
+                      }
+                    >
+                      <Text style={styles.recordPrintLinkText}>{t('dashboardViewReceipt')}</Text>
+                    </TouchableOpacity>
                   </View>
                 </View>
-
-                {/* Bottom Delivery note */}
-                <View style={styles.recordFooterRow}>
-                  <Text style={styles.recordDeliveryNote}>
-                    📦 {record.isDelivered ? 'माल सुपुर्द कर दिया गया' : 'तैयार है'}
-                  </Text>
-                  <TouchableOpacity
-                    onPress={() =>
-                      navigation.navigate('BillPrint', {
-                        customerName: customer.name,
-                        village: customer.village,
-                        item: record.itemLabel,
-                        weightKg: record.weightKg,
-                        ratePerKg: record.ratePerKg,
-                        totalAmount: record.totalAmount,
-                        paidAmount: record.amountPaid !== undefined ? record.amountPaid : Math.max(0, record.totalAmount - record.pendingAmount),
-                        pendingAmount: record.pendingAmount,
-                        status: record.paymentStatus === 'बाकी' ? 'भुगतान बाकी' : 'भुगतान चुकता',
-                        tokenNumber: record.tokenNumber?.replace('#', '') || '1',
-                        date: record.date,
-                      })
-                    }
-                  >
-                    <Text style={styles.recordPrintLinkText}>रसीद देखें →</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))
+              );
+            })
           ) : (
             <View style={styles.emptyHistoryBox}>
               <Text style={styles.emptyHistoryText}>

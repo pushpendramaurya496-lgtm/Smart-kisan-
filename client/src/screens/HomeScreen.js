@@ -50,7 +50,7 @@ export const HomeScreen = ({ navigation }) => {
   };
 
   const handleTabPress = (tabId) => {
-    if (tabId === 'khata') navigation.navigate('GrahakKhata');
+    if (tabId === 'khata') navigation.navigate('TotalCustomer');
     else if (tabId === 'bill') navigation.navigate('BillPrint', { customerId: 'c1' });
     else if (tabId === 'history') navigation.navigate('DeliveryHistory');
     else if (tabId === 'settings') navigation.navigate('Settings');

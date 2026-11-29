@@ -77,19 +77,25 @@ const calculateOfflineStatsFromCustomers = (custList = [], fallbackPersisted = n
   onlineReceived = Math.round(onlineReceived * 100) / 100;
   pendingDebt = Math.round(pendingDebt * 100) / 100;
 
-  // If fallback persisted stats from today exist, take the max so we never drop below known real numbers
+  // If persisted stats from today exist andcustList is empty, use them as fallback
   const todayKey = getTodayDateKey();
-  if (fallbackPersisted && fallbackPersisted.dateKey === todayKey) {
-    todayPisaiKg = Math.max(todayPisaiKg, Number(fallbackPersisted.todayPisaiKg) || 0);
-    todayEarnings = Math.max(todayEarnings, Number(fallbackPersisted.todayEarnings) || 0);
-    cashReceived = Math.max(cashReceived, Number(fallbackPersisted.cashReceived) || 0);
-    onlineReceived = Math.max(onlineReceived, Number(fallbackPersisted.onlineReceived) || 0);
-    todayEntriesCount = Math.max(todayEntriesCount, Number(fallbackPersisted.todayEntries) || 0);
+  let totalCustCount = (custList || []).length;
+  if ((!custList || custList.length === 0) && fallbackPersisted && fallbackPersisted.dateKey === todayKey) {
+    todayPisaiKg = Number(fallbackPersisted.todayPisaiKg) || 0;
+    todayEarnings = Number(fallbackPersisted.todayEarnings) || 0;
+    cashReceived = Number(fallbackPersisted.cashReceived) || 0;
+    onlineReceived = Number(fallbackPersisted.onlineReceived) || 0;
+    todayEntriesCount = Number(fallbackPersisted.todayEntries) || 0;
+    totalCustCount = Number(fallbackPersisted.totalCustomers) || 0;
   }
+
+  // Pending debt must ALWAYS accurately reflect real active customer pending debt (never locked by Math.max)
+  const realCustPending = (custList || []).reduce((sum, c) => sum + (Number(c.pendingBalance) || 0), 0);
+  pendingDebt = Math.round(realCustPending * 100) / 100;
 
   return {
     todayPisaiKg,
-    totalCustomers: (custList || []).length,
+    totalCustomers: totalCustCount,
     pendingDebt,
     totalExpense: fallbackPersisted?.totalExpense || 0,
     todayEarnings,
@@ -139,30 +145,50 @@ export const ChakkiProvider = ({ children }) => {
         DashboardApiService.getCustomers('total'),
       ]);
 
-      // If backend returned authoritative customers, sync local state and storage
+      // If backend returned authoritative customers, sync local state and storage without dropping local additions
       if (liveCustData && Array.isArray(liveCustData.customers) && liveCustData.customers.length > 0) {
-        setCustomers(liveCustData.customers);
-        await StorageService.saveCustomers(liveCustData.customers);
+        setCustomers((prevCustomers) => {
+          const backendIds = new Set(liveCustData.customers.map(c => String(c.id || c._id || c.customerId)));
+          const backendNames = new Set(liveCustData.customers.map(c => (c.name || '').trim().toLowerCase()));
+
+          // Keep local customers added today that haven't appeared in backend response yet
+          const localOnly = (prevCustomers || []).filter(c => {
+            const cId = String(c.id || c._id || c.customerId || '');
+            const cName = (c.name || '').trim().toLowerCase();
+            const isLocal = cId.startsWith('cust_') || cId.startsWith('entry_') || c.needsSync;
+            return isLocal && !backendIds.has(cId) && !backendNames.has(cName);
+          });
+
+          const merged = [...localOnly, ...liveCustData.customers];
+          StorageService.saveCustomers(merged);
+          return merged;
+        });
       }
 
       if (liveStats && (Number(liveStats.totalCustomers) > 0 || Number(liveStats.todayPisaiKg) > 0 || Number(liveStats.todayEarnings) > 0)) {
-        const newStats = {
-          todayPisaiKg: Number(liveStats.todayPisaiKg) || 0,
-          totalCustomers: Number(liveStats.totalCustomers) || 0,
-          pendingDebt: Number(liveStats.pendingDebt) || 0,
-          totalExpense: Number(liveStats.totalExpense) || 0,
-          todayEarnings: Number(liveStats.todayEarnings) || 0,
-          cashReceived: Number(liveStats.cashReceived) !== undefined ? Number(liveStats.cashReceived) : 0,
-          onlineReceived: Number(liveStats.onlineReceived) || 0,
-          growthPercent: Number(liveStats.growthPercent) || 0,
-          todayAdded: Number(liveStats.todayAdded) || 0,
-          todayEntries: Number(liveStats.todayEntries) || 0,
-        };
-        setStats(newStats);
-        AsyncStorage.setItem(STATS_STORAGE_KEY, JSON.stringify({
-          ...newStats,
-          dateKey: getTodayDateKey(),
-        })).catch(() => {});
+        setStats((prev) => {
+          const realLocalPending = (customers || []).reduce((sum, c) => sum + (Number(c.pendingBalance) || 0), 0);
+          const livePending = Number(liveStats.pendingDebt) || 0;
+          const cleanPending = (customers && customers.length > 0) ? realLocalPending : livePending;
+
+          const newStats = {
+            todayPisaiKg: Number(liveStats.todayPisaiKg) || 0,
+            totalCustomers: Number(liveStats.totalCustomers) || 0,
+            pendingDebt: Math.round(cleanPending * 100) / 100,
+            totalExpense: Number(liveStats.totalExpense) !== undefined ? Number(liveStats.totalExpense) : (Number(prev?.totalExpense) || 0),
+            todayEarnings: Number(liveStats.todayEarnings) || 0,
+            cashReceived: Number(liveStats.cashReceived) !== undefined ? Number(liveStats.cashReceived) : (Number(liveStats.todayEarnings) || 0),
+            onlineReceived: Number(liveStats.onlineReceived) || 0,
+            growthPercent: Number(liveStats.growthPercent) || 0,
+            todayAdded: Number(liveStats.todayAdded) || 0,
+            todayEntries: Number(liveStats.todayEntries) || 0,
+          };
+          AsyncStorage.setItem(STATS_STORAGE_KEY, JSON.stringify({
+            ...newStats,
+            dateKey: getTodayDateKey(),
+          })).catch(() => {});
+          return newStats;
+        });
       } else {
         // Local fallback calculation from stored customers
         const localCusts = await StorageService.getCustomers();
@@ -193,31 +219,50 @@ export const ChakkiProvider = ({ children }) => {
       if (savedLang === 'en' || savedLang === 'hi') {
         setLanguageState(savedLang);
       }
+      const isLoggedInFlag = await AsyncStorage.getItem('@chakki_is_logged_in');
       const savedUserStr = await AsyncStorage.getItem('@chakki_user');
       const savedPhone = await AsyncStorage.getItem('@chakki_login_phone');
       const savedPhoto = await AsyncStorage.getItem('@chakki_profile_photo');
-      let u = savedUserStr ? JSON.parse(savedUserStr) : null;
-      if (savedPhone) {
-        if (!u) {
-          u = { phone: savedPhone };
-        } else if (!u.phone || u.phone === '9876543210' || u.phone === '9569735570') {
-          u.phone = savedPhone;
+      const savedToken = await AsyncStorage.getItem('@chakki_token');
+
+      let u = null;
+      // Only restore user session if not explicitly logged out
+      if (isLoggedInFlag !== 'false') {
+        if (savedUserStr) {
+          try {
+            u = JSON.parse(savedUserStr);
+          } catch (e) {}
+        }
+        if (savedPhone) {
+          if (!u) {
+            u = { phone: savedPhone };
+          } else if (!u.phone) {
+            u.phone = savedPhone;
+          }
+        }
+        if (savedPhoto && u) {
+          if (!u.profile) u.profile = {};
+          if (!u.profile.profileImage) {
+            u.profile.profileImage = savedPhoto;
+          }
+        }
+        if (savedToken && u && !u.token) {
+          u.token = savedToken;
         }
       }
-      if (savedPhoto) {
-        if (!u) u = {};
-        if (!u.profile) u.profile = {};
-        if (!u.profile.profileImage) {
-          u.profile.profileImage = savedPhoto;
-        }
-      }
-      if (u) {
+
+      if (u && (u.phone || u.id || u._id || u.profile?.ownerName)) {
         setCurrentUser(u);
+        await AsyncStorage.setItem('@chakki_is_logged_in', 'true');
         if (u.defaultRates) {
           setRates((prev) => ({ ...DefaultRateValues, ...(prev || {}), ...u.defaultRates }));
         }
+      } else {
+        setCurrentUser(null);
       }
-    } catch (e) {}
+    } catch (e) {
+      console.warn('loadInitialData user auth error:', e);
+    }
 
     let persistedStats = null;
     try {
@@ -276,6 +321,7 @@ export const ChakkiProvider = ({ children }) => {
       if (token) {
         await AsyncStorage.setItem('@chakki_token', token);
       }
+      await AsyncStorage.setItem('@chakki_is_logged_in', 'true');
       setTimeout(() => {
         refreshStats();
       }, 100);
@@ -428,7 +474,7 @@ export const ChakkiProvider = ({ children }) => {
               amountPaid: paid,
               pendingBalance: newPending,
               isPending: newPending > 0,
-              isDelivered: newPending === 0,
+              isDelivered: false,
               history: [newEntry, ...(cust.history || [])],
               lastItemMilled: item,
               lastMilledWeight: wt,
@@ -462,7 +508,7 @@ export const ChakkiProvider = ({ children }) => {
             amountPaid: paid,
             pendingBalance: pending,
             isPending: pending > 0,
-            isDelivered: pending === 0,
+            isDelivered: false,
             history: [newEntry],
             lastItemMilled: item,
             lastMilledWeight: wt,
@@ -477,30 +523,16 @@ export const ChakkiProvider = ({ children }) => {
 
       StorageService.saveCustomers(updated);
 
-      // If fully paid, add directly to delivery history so they don't linger in pickup screen
-      if (pending === 0) {
-        const sId = String(customerId || 'cust_' + Date.now());
-        StorageService.markDelivered(sId, {
-          id: sId,
-          customerId: sId,
-          customerName: customerName,
-          village: village || '',
-          phone: phone || '',
-          weightKg: wt,
-          itemLabel: item,
-          totalAmount: calcTotal,
-          amountPaid: paid,
-          pendingAmount: 0,
-          isPaid: true,
-          status: 'ले जा चुके',
-          deliveryTimestamp: Date.now(),
-          deliveryTimeStr: getDeliveryTimeStrNow(),
-        });
-        setLastDeliveryTimestamp(Date.now());
-      }
-
       return updated;
     });
+
+    // Unmark from delivered IDs after setCustomers, using customerId available in outer scope
+    StorageService.unmarkDelivered(
+      customerId,
+      customerName,
+      phone,
+      `cust_${(customerName || '').trim().toLowerCase()}`
+    );
 
     // Update daily stats locally with exact amounts immediately and persist
     setStats((prev) => {
@@ -510,7 +542,7 @@ export const ChakkiProvider = ({ children }) => {
         todayEarnings: Math.round(((prev?.todayEarnings || 0) + paid) * 100) / 100,
         cashReceived: Math.round(((prev?.cashReceived || 0) + paid) * 100) / 100,
         pendingDebt: Math.round(((prev?.pendingDebt || 0) + pending) * 100) / 100,
-        totalCustomers: (prev?.totalCustomers || 0) + 1,
+        totalCustomers: isExistingCustomer ? (prev?.totalCustomers || 0) : (prev?.totalCustomers || 0) + 1,
         todayAdded: (prev?.todayAdded || 0) + 1,
         todayEntries: (prev?.todayEntries || 0) + 1,
       };
@@ -582,11 +614,53 @@ export const ChakkiProvider = ({ children }) => {
         if (matchById || matchByName) {
           const currentBal = Number(cust.pendingBalance) || 0;
           const newBal = Math.max(0, Math.round((currentBal - payAmt) * 100) / 100);
+          const newTotalPaid = Math.round(((Number(cust.totalPaid || cust.paid || cust.amountPaid) || 0) + payAmt) * 100) / 100;
+
+          // 1. Apply payment directly to past history entries
+          let remainingToApply = payAmt;
+          const updatedHistory = (cust.history || []).map((entry) => {
+            const entryPending = Number(entry.pendingAmount) || 0;
+            const entryTotal = Number(entry.totalAmount || entry.total) || 0;
+            const entryPaid = Number(entry.amountPaid || entry.paidAmount) || 0;
+
+            if (entryPending > 0 && remainingToApply > 0) {
+              const applied = Math.min(entryPending, remainingToApply);
+              const nextPending = Math.max(0, Math.round((entryPending - applied) * 100) / 100);
+              const nextPaid = Math.round((entryPaid + applied) * 100) / 100;
+              remainingToApply = Math.max(0, remainingToApply - applied);
+              return {
+                ...entry,
+                pendingAmount: nextPending,
+                amountPaid: nextPaid,
+                paidAmount: nextPaid,
+                isPaid: nextPending === 0,
+                status: nextPending === 0 ? 'चुकाया' : 'बाकी',
+                paymentStatus: nextPending === 0 ? 'चुकाया' : 'बाकी',
+              };
+            } else if (newBal === 0) {
+              return {
+                ...entry,
+                pendingAmount: 0,
+                amountPaid: entryTotal || entryPaid,
+                paidAmount: entryTotal || entryPaid,
+                isPaid: true,
+                status: 'चुकाया',
+                paymentStatus: 'चुकाया',
+              };
+            }
+            return entry;
+          });
+
           return {
             ...cust,
             pendingBalance: newBal,
+            pending: newBal,
             isPending: newBal > 0,
+            paid: newTotalPaid,
+            totalPaid: newTotalPaid,
+            amountPaid: newTotalPaid,
             lastPaymentDate: new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
+            history: updatedHistory,
           };
         }
         return cust;
@@ -724,6 +798,11 @@ export const ChakkiProvider = ({ children }) => {
   const logoutUser = async () => {
     try {
       await AuthApiService.logout();
+      await AsyncStorage.removeItem('@chakki_user');
+      await AsyncStorage.removeItem('@chakki_token');
+      await AsyncStorage.removeItem('@chakki_login_phone');
+      await AsyncStorage.removeItem('@chakki_saved_mpin');
+      await AsyncStorage.setItem('@chakki_is_logged_in', 'false');
       setCurrentUser(null);
     } catch (e) {
       console.warn('Logout error in context:', e);

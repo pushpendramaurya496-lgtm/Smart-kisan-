@@ -831,8 +831,8 @@ export const SettingsActivityScreen = ({ navigation }) => {
               await logoutUser();
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             } catch (e) {}
-            // Navigate to Login screen after clearing authenticated session securely
-            navigation.replace('LoginPhone');
+            // Navigate to Language Select screen after clearing authenticated session securely
+            navigation.replace('LanguageSelect');
           },
         },
       ],

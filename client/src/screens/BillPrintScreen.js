@@ -1,9 +1,11 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, Linking, Share, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Alert, Linking, Share, ActivityIndicator, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
+import * as MediaLibrary from 'expo-media-library';
+import * as IntentLauncher from 'expo-intent-launcher';
 import { Colors } from '../constants/colors';
 import { SpeechService } from '../services/speechService';
 import { useChakki } from '../context/ChakkiContext';
@@ -52,14 +54,20 @@ export const BillPrintScreen = ({ navigation, route }) => {
     totalAmount = Math.round(weightKg * ratePerKg * 100) / 100;
   }
 
-  const pendingAmount = Number(
+  const customerHasZeroDebt = matchedCustomer?.pendingBalance !== undefined && Number(matchedCustomer.pendingBalance) <= 0;
+  const isExplicitlyPaid = entry.status === 'भुगतान चुकता' || entry.status === 'चुकाया' || entry.isPaid === true || customerHasZeroDebt;
+
+  let pendingAmount = isExplicitlyPaid ? 0 : Number(
     entry.pendingAmount !== undefined ? entry.pendingAmount :
     (entry.pending !== undefined ? entry.pending :
     (matchedCustomer?.pendingBalance !== undefined ? matchedCustomer.pendingBalance : 0))
   );
 
   let paidAmount = 0;
-  if (entry.paidAmount !== undefined && entry.paidAmount !== null) {
+  if (isExplicitlyPaid || pendingAmount <= 0) {
+    pendingAmount = 0;
+    paidAmount = totalAmount;
+  } else if (entry.paidAmount !== undefined && entry.paidAmount !== null) {
     paidAmount = Number(entry.paidAmount);
   } else if (entry.amountPaid !== undefined && entry.amountPaid !== null) {
     paidAmount = Number(entry.amountPaid);
@@ -91,7 +99,7 @@ export const BillPrintScreen = ({ navigation, route }) => {
     paidAmount,
     pendingAmount,
     date: entry.date || todayFormatted,
-    status: entry.status || (pendingAmount > 0 ? 'भुगतान बाकी' : 'भुगतान चुकता'),
+    status: (pendingAmount <= 0) ? 'भुगतान चुकता' : (entry.status || 'भुगतान बाकी'),
   };
 
   const cleanPhone = (billData.phone || '').replace(/\D/g, '');
@@ -122,99 +130,129 @@ ${payStatus}
 🙏 *धन्यवाद! फिर सेवा का अवसर दें।*`;
   };
 
-  // 1. Send receipt photo via WhatsApp / Share sheet
-  const handleWhatsAppShare = async () => {
+  // Send bill receipt PHOTO via WhatsApp (Always sends photo image, never raw text)
+  const handleSendReceiptPhoto = async () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       setIsSharing(true);
-      SpeechService.speak('रसीद WhatsApp पर शेयर की जा रही है');
+      SpeechService.speak(language === 'en' ? 'Sending receipt photo via WhatsApp' : `रसीद फोटो तैयार है, ${billData.customerName} को भेजें`);
 
-      let imageUri = null;
-      if (receiptRef.current) {
-        try {
-          imageUri = await captureRef(receiptRef, {
-            format: 'png',
-            quality: 1.0,
-            result: 'tmpfile',
-          });
-        } catch (captureErr) {
-          console.warn('captureRef error:', captureErr);
-        }
+      const targetNode = receiptRef.current || receiptRef;
+      if (!targetNode) {
+        Alert.alert('त्रुटि', 'रसीद लोड नहीं हो सकी।');
+        setIsSharing(false);
+        return;
       }
+
+      const imageUri = await captureRef(targetNode, {
+        format: 'png',
+        quality: 1.0,
+        result: 'tmpfile',
+      });
 
       const isAvailable = await Sharing.isAvailableAsync().catch(() => false);
       if (imageUri && isAvailable) {
         await Sharing.shareAsync(imageUri, {
           mimeType: 'image/png',
-          dialogTitle: `${billData.customerName} की बिल रसीद (WhatsApp)`,
+          dialogTitle: `${billData.customerName} की बिल रसीद फोटो (WhatsApp)`,
           UTI: 'public.png',
         });
-        setIsSharing(false);
-        return;
+      } else {
+        Alert.alert('शेयर नहीं हो सका', 'कृपया जांचें कि फोन में WhatsApp या शेयर विकल्प उपलब्ध है।');
       }
-
-      // Fallback: direct WhatsApp URL or general share
-      const message = getBillTextMessage();
-      if (targetPhone) {
-        const whatsappUrl = `whatsapp://send?phone=${targetPhone}&text=${encodeURIComponent(message)}`;
-        const canOpen = await Linking.canOpenURL(whatsappUrl).catch(() => false);
-        if (canOpen) {
-          await Linking.openURL(whatsappUrl);
-          setIsSharing(false);
-          return;
-        }
-      }
-
-      await Share.share({
-        message,
-        title: `${billData.customerName} की चक्की रसीद`,
-      });
     } catch (e) {
-      console.warn('handleWhatsAppShare error:', e);
-      Alert.alert('शेयर नहीं हो सका', 'कृपया जांचें कि फोन में WhatsApp या शेयर विकल्प उपलब्ध है।');
+      console.warn('handleSendReceiptPhoto error:', e);
+      Alert.alert('त्रुटि', 'रसीद की फोटो तैयार करने में समस्या आई।');
     } finally {
       setIsSharing(false);
     }
   };
 
-  // 2. Open direct WhatsApp chat with the customer phone number
+  // Open direct WhatsApp chat with the customer (Direct 0ms open without searching name, photo saved to gallery)
   const handleDirectWhatsAppChat = async () => {
-    if (!targetPhone) {
-      Alert.alert('मोबाइल नंबर नहीं है', 'ग्राहक का 10-अंकीय मोबाइल नंबर उपलब्ध नहीं है। कृपया "रसीद फोटो भेजें" का उपयोग करें।');
-      return;
-    }
     try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      const message = getBillTextMessage();
-      const whatsappUrl = `whatsapp://send?phone=${targetPhone}&text=${encodeURIComponent(message)}`;
-      const webUrl = `https://api.whatsapp.com/send?phone=${targetPhone}&text=${encodeURIComponent(message)}`;
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      if (!targetPhone) {
+        Alert.alert('मोबाइल नंबर नहीं मिला', 'इस ग्राहक का कोई वैध मोबाइल नंबर दर्ज नहीं है।');
+        return;
+      }
+      setIsSharing(true);
+      SpeechService.speak(
+        language === 'en'
+          ? `Opening ${billData.customerName} WhatsApp chat`
+          : `${billData.customerName} की WhatsApp चैट खोली जा रही है, कैमरा आइकन दबाकर रसीद भेजें`
+      );
 
-      const canOpen = await Linking.canOpenURL(whatsappUrl).catch(() => false);
-      if (canOpen) {
-        await Linking.openURL(whatsappUrl);
-      } else {
-        const canOpenWeb = await Linking.canOpenURL(webUrl).catch(() => false);
-        if (canOpenWeb) {
-          await Linking.openURL(webUrl);
-        } else {
-          Alert.alert(
-            'WhatsApp नहीं खुला',
-            `इस फोन में WhatsApp सक्रिय नहीं मिला या +91 ${cleanPhone.slice(-10)} पर WhatsApp नहीं है। क्या आप सामान्य शेयर करना चाहते हैं?`,
-            [
-              { text: 'रद्द करें', style: 'cancel' },
-              {
-                text: 'शेयर करें',
-                onPress: () => Share.share({ message, title: `${billData.customerName} का बिल` }),
-              },
-            ]
-          );
+      // 1. Capture the HD photo of the bill receipt
+      let imageUri = null;
+      try {
+        const targetNode = receiptRef.current || receiptRef;
+        if (targetNode) {
+          imageUri = await captureRef(targetNode, {
+            format: 'png',
+            quality: 1.0,
+            result: 'tmpfile',
+          });
+        }
+      } catch (err) {
+        console.warn('captureRef error in direct chat:', err);
+      }
+
+      // 2. Save the photo to device gallery so it immediately appears in WhatsApp's camera / gallery
+      let shareUri = imageUri;
+      if (imageUri) {
+        try {
+          const { status } = await MediaLibrary.requestPermissionsAsync().catch(() => ({ status: 'denied' }));
+          if (status === 'granted') {
+            const asset = await MediaLibrary.createAssetAsync(imageUri).catch(() => null);
+            if (asset && asset.uri) {
+              shareUri = asset.uri;
+            } else {
+              await MediaLibrary.saveToLibraryAsync(imageUri).catch(() => {});
+            }
+          }
+        } catch (mlErr) {
+          console.warn('MediaLibrary save error:', mlErr);
         }
       }
-    } catch (err) {
-      console.warn('Direct chat error:', err);
+
+      // 3. Try direct Android Intent with JID first (Directly attaches image into customer's chat)
+      if (Platform.OS === 'android' && (shareUri || imageUri)) {
+        try {
+          const jid = `${targetPhone}@s.whatsapp.net`;
+          await IntentLauncher.startActivityAsync('android.intent.action.SEND', {
+            type: 'image/*',
+            packageName: 'com.whatsapp',
+            extra: {
+              'android.intent.extra.STREAM': shareUri || imageUri,
+              'jid': jid,
+            },
+            flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
+          });
+          setIsSharing(false);
+          return;
+        } catch (intentErr) {
+          console.log('Direct JID intent fallback:', intentErr);
+        }
+      }
+
+      // 4. Fallback: Open WhatsApp directly into the customer's chat with an empty text box
+      const url = `whatsapp://send?phone=${targetPhone}`;
+      const supported = await Linking.canOpenURL(url).catch(() => false);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        await Linking.openURL(`https://wa.me/${targetPhone}`);
+      }
+    } catch (e) {
+      console.warn('handleDirectWhatsAppChat error:', e);
       Alert.alert('त्रुटि', 'WhatsApp चैट खोलने में समस्या आई।');
+    } finally {
+      setIsSharing(false);
     }
   };
+
+  const handleWhatsAppShare = handleSendReceiptPhoto;
 
   return (
     <View style={[styles.safeArea, { paddingTop: topSafePadding }]}>
@@ -312,37 +350,60 @@ ${payStatus}
           </View>
         </View>
 
-        {/* Action Buttons: WhatsApp Photo + Direct Chat (Print Bill & Gear removed as requested) */}
+        {/* Action Buttons: WhatsApp Direct Chat & Photo Share */}
         <View style={styles.actions}>
-          <TouchableOpacity
-            style={styles.whatsappPhotoBtn}
-            activeOpacity={0.88}
-            onPress={handleWhatsAppShare}
-            disabled={isSharing}
-          >
-            {isSharing ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
-            ) : (
-              <>
-                <Text style={styles.actionIcon}>📸</Text>
-                <Text style={styles.whatsappBtnText}>
-                  {language === 'hi' ? 'WhatsApp पर रसीद फोटो भेजें' : 'Send Receipt Photo via WhatsApp'}
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
+          {/* Main Primary Button: Immediate Direct Chat (No recent chat picker, zero search, photo ready) */}
+          {Boolean(targetPhone) ? (
+            <TouchableOpacity
+              style={styles.whatsappPhotoBtn}
+              activeOpacity={0.88}
+              onPress={handleDirectWhatsAppChat}
+              disabled={isSharing}
+            >
+              {isSharing ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <>
+                  <Text style={styles.actionIcon}>💬</Text>
+                  <Text style={styles.whatsappBtnText}>
+                    {language === 'hi'
+                      ? `तुरंत चैट खोलें (+91 ${cleanPhone.slice(-10)})`
+                      : `Open Chat Directly (+91 ${cleanPhone.slice(-10)})`}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={styles.whatsappPhotoBtn}
+              activeOpacity={0.88}
+              onPress={handleSendReceiptPhoto}
+              disabled={isSharing}
+            >
+              {isSharing ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <>
+                  <Text style={styles.actionIcon}>📸</Text>
+                  <Text style={styles.whatsappBtnText}>
+                    {language === 'hi' ? 'WhatsApp पर रसीद फोटो भेजें' : 'Send Receipt Photo via WhatsApp'}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          )}
 
-          {hasValidPhone && (
+          {/* Secondary Button: Share Receipt Photo */}
+          {Boolean(targetPhone) && (
             <TouchableOpacity
               style={styles.directChatBtn}
               activeOpacity={0.88}
-              onPress={handleDirectWhatsAppChat}
+              onPress={handleSendReceiptPhoto}
+              disabled={isSharing}
             >
-              <Text style={styles.actionIcon}>💬</Text>
+              <Text style={styles.actionIcon}>📸</Text>
               <Text style={styles.directChatBtnText}>
-                {language === 'hi'
-                  ? `सीधे WhatsApp चैट खोलें (+91 ${cleanPhone.slice(-10)})`
-                  : `Open Direct Chat (+91 ${cleanPhone.slice(-10)})`}
+                {language === 'hi' ? 'रसीद फोटो शेयर करें (अन्य विकल्प)' : 'Share Receipt Photo'}
               </Text>
             </TouchableOpacity>
           )}

@@ -15,9 +15,18 @@ const createEntrySchema = Joi.object({
   }),
   phone: Joi.string()
     .trim()
-    .pattern(/^[6-9]\d{9}$/)
-    .allow('')
+    .allow('', null)
     .optional()
+    .custom((val, helpers) => {
+      if (!val) return '';
+      const digits = String(val).replace(/\D/g, '');
+      const clean = digits.length >= 10 ? digits.slice(-10) : digits;
+      if (clean && clean.length === 10 && /^[6-9]\d{9}$/.test(clean)) {
+        return clean;
+      }
+      if (clean === '') return '';
+      return helpers.error('string.pattern.base');
+    })
     .messages({
       'string.pattern.base': 'मान्य 10-अंकीय मोबाइल नंबर दर्ज करें',
     }),

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -99,24 +99,42 @@ export const NewEntryScreen = ({ navigation, route }) => {
     }
   }, [name, village, phone, customers]);
 
-  const handleSelectExisting = () => {
+  const handleSelectExisting = (targetCust = null) => {
+    const target = targetCust || matchedCustomer;
     setUseSeparateProfile(false);
-    if (matchedCustomer) {
-      if (!village && matchedCustomer.village) {
-        setVillage(matchedCustomer.village);
+    if (target) {
+      const targetName = target.name || target.customerName || '';
+      const targetVillage = target.village || '';
+      const targetPhone = target.phone || '';
+
+      if (targetName) {
+        setName(targetName);
       }
-      if (!phone && matchedCustomer.phone) {
-        setPhone(matchedCustomer.phone);
+      if (targetVillage) {
+        setVillage(targetVillage);
       }
+      if (targetPhone) {
+        setPhone(targetPhone);
+      }
+      try {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } catch (e) {}
+      SpeechService.speak(language === 'en' ? `Account selected: ${targetName}` : `खाता चुना गया: ${targetName}`);
     }
   };
 
   // Global full-sentence Voice State
   const [voiceText, setVoiceText] = useState('');
 
-  // Dedicated Field Voice Modal State: 'name' | 'village' | 'phone' | null
-  const [activeVoiceField, setActiveVoiceField] = useState(null);
-  const [fieldSpokenVal, setFieldSpokenVal] = useState('');
+  // Direct Voice Input State & Refs (Zero modal popup - direct focus and speech fill)
+  const [isListening, setIsListening] = useState(null); // 'name' | 'village' | 'phone' | 'sentence' | null
+  const [activeTipField, setActiveTipField] = useState(null); // 'name' | 'village' | 'phone' | 'sentence' | null
+  const recognitionRef = useRef(null);
+
+  const nameInputRef = useRef(null);
+  const villageInputRef = useRef(null);
+  const phoneInputRef = useRef(null);
+  const voiceSentenceInputRef = useRef(null);
 
   // Submission State
   const [loading, setLoading] = useState(false);
@@ -207,7 +225,7 @@ export const NewEntryScreen = ({ navigation, route }) => {
       const kiloRegex = /(?:(?:वजन|भार|wajan|vajan|weight)\s*)?(\d+(?:\.\d+)?)\s*(?:किलो|किग्रा|kg|kilo|kilos|क्विंटल|quintal)(?:\s|$)/i;
       const kiloMatch = workingText.match(kiloRegex);
       if (kiloMatch) {
-        let val = parseFloat(kiloMatch[1]) || 40;
+        let val = parseFloat(kiloMatch[1]) || 0;
         if (/क्विंटल|quintal/i.test(kiloMatch[0])) {
           val = val * 100;
         }
@@ -345,38 +363,121 @@ export const NewEntryScreen = ({ navigation, route }) => {
     }
   };
 
-  // 2. Dedicated Single Field Voice Dialog (Customer Name, Village, Phone)
-  const handleOpenFieldVoice = (fieldKey) => {
-    setActiveVoiceField(fieldKey);
-    const currentVal = fieldKey === 'name' ? name : fieldKey === 'village' ? village : phone;
-    setFieldSpokenVal(currentVal || '');
-    try {
-      Haptics.selectionAsync();
-    } catch (e) {}
+  // 2. Direct Web Speech API recognition (when running in browser/PWA/WebView)
+  const startSpeechRecognition = (fieldKey) => {
+    if (typeof window !== 'undefined') {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRec) {
+        try {
+          if (recognitionRef.current) {
+            try {
+              recognitionRef.current.abort();
+            } catch (e) {}
+          }
+          const recognition = new SpeechRec();
+          recognitionRef.current = recognition;
+          recognition.lang = language === 'en' ? 'en-IN' : 'hi-IN';
+          recognition.continuous = false;
+          recognition.interimResults = false;
+
+          recognition.onresult = (event) => {
+            setIsListening(null);
+            const transcript = event?.results?.[0]?.[0]?.transcript?.trim();
+            if (transcript) {
+              const cleanText = transcript.replace(/[.,!?;:]+$/, '');
+              if (fieldKey === 'name') {
+                setName(cleanText);
+                SpeechService.speak(cleanText);
+              } else if (fieldKey === 'village') {
+                setVillage(cleanText);
+                SpeechService.speak(cleanText);
+              } else if (fieldKey === 'phone') {
+                const digits = cleanText.replace(/\D/g, '').slice(-10);
+                setPhone(digits || cleanText);
+              } else if (fieldKey === 'sentence') {
+                setVoiceText(cleanText);
+                const parsed = parseVoiceSentence(cleanText);
+                if (parsed) {
+                  if (parsed.name) setName(parsed.name);
+                  if (parsed.village) setVillage(parsed.village);
+                  if (parsed.phone) setPhone(parsed.phone);
+                  if (parsed.weightKg) setWeightKg(parsed.weightKg);
+                  if (parsed.itemType) setSelectedItem(parsed.itemType);
+                  if (parsed.amountPaid) setAmountPaid(parsed.amountPaid);
+                  SpeechService.speak(`${parsed.name || ''} ${parsed.village || ''} ${parsed.weightKg || ''} किलो`);
+                }
+              }
+              try {
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              } catch (e) {}
+            }
+          };
+
+          recognition.onerror = () => {
+            setIsListening(null);
+          };
+
+          recognition.onend = () => {
+            setIsListening(null);
+          };
+
+          recognition.start();
+          return true;
+        } catch (err) {
+          console.warn('SpeechRecognition error:', err);
+          setIsListening(null);
+        }
+      }
+    }
+    return false;
   };
 
-  const handleApplyFieldVoice = (customVal) => {
-    const finalVal = (customVal !== undefined ? customVal : fieldSpokenVal || '').trim();
-    if (!finalVal) {
-      Alert.alert('बोलें या लिखें', 'कृपया पहले कीबोर्ड के 🎙️ माइक से बोलें या कोई नाम लिखें');
-      return;
-    }
-
+  // Direct Field Voice Input (Focuses input, instructs user clearly, and triggers voice)
+  const handleDirectVoiceInput = (fieldKey) => {
     try {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } catch (e) {}
 
-    if (activeVoiceField === 'name') {
-      setName(finalVal);
-      SpeechService.speak(`ग्राहक: ${finalVal}`);
-    } else if (activeVoiceField === 'village') {
-      setVillage(finalVal);
-      SpeechService.speak(`गांव: ${finalVal}`);
-    } else if (activeVoiceField === 'phone') {
-      setPhone(finalVal);
+    const isEn = language === 'en';
+
+    // 1. Show helpful guidance banner pointing to the keyboard's mic
+    setActiveTipField(fieldKey);
+    setTimeout(() => {
+      setActiveTipField((cur) => (cur === fieldKey ? null : cur));
+    }, 9000);
+
+    // 2. Immediately focus the targeted input box directly with timeout for Android touch responder
+    setTimeout(() => {
+      if (fieldKey === 'name') {
+        nameInputRef.current?.focus();
+      } else if (fieldKey === 'village') {
+        villageInputRef.current?.focus();
+      } else if (fieldKey === 'phone') {
+        phoneInputRef.current?.focus();
+      } else if (fieldKey === 'sentence') {
+        voiceSentenceInputRef.current?.focus();
+      }
+    }, 70);
+
+    // 3. Clear audible instructions: tell the user to tap the keyboard mic
+    if (fieldKey === 'name') {
+      SpeechService.speak(isEn ? 'Tap the keyboard mic and speak name' : 'नीचे कीबोर्ड के माइक पर दबाकर नाम बोलें');
+    } else if (fieldKey === 'village') {
+      SpeechService.speak(isEn ? 'Tap the keyboard mic and speak village' : 'नीचे कीबोर्ड के माइक पर दबाकर गांव बोलें');
+    } else if (fieldKey === 'phone') {
+      SpeechService.speak(isEn ? 'Tap the keyboard mic and speak number' : 'नीचे कीबोर्ड के माइक पर दबाकर नंबर बोलें');
+    } else if (fieldKey === 'sentence') {
+      SpeechService.speak(isEn ? 'Tap the keyboard mic and speak details' : 'नीचे कीबोर्ड के माइक पर दबाकर बोलें');
     }
 
-    setActiveVoiceField(null);
+    // 4. Start web speech recognition if in browser
+    setIsListening(fieldKey);
+    const hasWebSpeech = startSpeechRecognition(fieldKey);
+    if (!hasWebSpeech) {
+      setTimeout(() => {
+        setIsListening((cur) => (cur === fieldKey ? null : cur));
+      }, 3500);
+    }
   };
 
   // 3. Save Entry Instantly (Optimistic 0ms update + Background sync)
@@ -426,10 +527,22 @@ export const NewEntryScreen = ({ navigation, route }) => {
     // Instant local token number
     const instantToken = String(Math.floor(Math.random() * 80) + 1);
 
+    const isAddingToExisting = Boolean(matchedCustomer && !useSeparateProfile);
+    const finalName = isAddingToExisting
+      ? (matchedCustomer.name || matchedCustomer.customerName || name.trim())
+      : name.trim();
+    const finalVillage = isAddingToExisting
+      ? (matchedCustomer.village || village.trim())
+      : village.trim();
+
+    const rawPhoneDigits = phone.trim().replace(/\D/g, '');
+    const cleanPhone = rawPhoneDigits.length >= 10 ? rawPhoneDigits.slice(-10) : rawPhoneDigits;
+    const finalPhone = (isAddingToExisting && matchedCustomer.phone) ? matchedCustomer.phone : cleanPhone;
+
     const billPayload = {
-      customerName: name.trim(),
-      village: village.trim(),
-      phone: phone.trim(),
+      customerName: finalName,
+      village: finalVillage,
+      phone: finalPhone,
       item: itemLabel,
       weightKg: parseFloat(weightKg),
       ratePerKg: currentRate,
@@ -442,16 +555,16 @@ export const NewEntryScreen = ({ navigation, route }) => {
     };
 
     // 1. Immediately notify ChakkiContext (0ms delay - Instant UI update across all screens!)
-    const matchedId = (matchedCustomer && !useSeparateProfile)
+    const matchedId = isAddingToExisting
       ? (matchedCustomer.id || matchedCustomer._id || matchedCustomer.customerId)
       : null;
 
     if (addEntry) {
       addEntry({
         customerId: matchedId,
-        customerName: name.trim(),
-        village: village.trim(),
-        phone: phone.trim(),
+        customerName: finalName,
+        village: finalVillage,
+        phone: finalPhone,
         item: itemLabel,
         weight: parseFloat(weightKg),
         rate: currentRate,
@@ -466,17 +579,17 @@ export const NewEntryScreen = ({ navigation, route }) => {
 
     // 2. Single clear voice announcement
     if (paidNum > 0 && pendingAmount === 0) {
-      SpeechService.announceCashReceived(name.trim(), paidNum);
+      SpeechService.announceCashReceived(finalName, paidNum);
     } else if (paidNum > 0 && pendingAmount > 0) {
-      SpeechService.speak(`${name.trim()} से ₹${paidNum} प्राप्त हुए, और ₹${pendingAmount} बाकी दर्ज किए गए।`);
+      SpeechService.speak(`${finalName} से ₹${paidNum} प्राप्त हुए, और ₹${pendingAmount} बाकी दर्ज किए गए।`);
     } else {
-      SpeechService.announceDebtRecorded(name.trim(), pendingAmount);
+      SpeechService.announceDebtRecorded(finalName, pendingAmount);
     }
 
     // 3. Clear inputs and instantly navigate to BillPrintScreen (0ms delay!)
-    const savedName = name.trim();
-    const savedVillage = village.trim();
-    const savedPhone = phone.trim();
+    const savedName = finalName;
+    const savedVillage = finalVillage;
+    const savedPhone = finalPhone;
     const savedWeight = parseFloat(weightKg);
 
     setName('');
@@ -594,22 +707,47 @@ export const NewEntryScreen = ({ navigation, route }) => {
             </View>
 
             <TextInput
-              style={styles.voiceSentenceInput}
+              ref={voiceSentenceInputRef}
+              style={[
+                styles.voiceSentenceInput,
+                isListening === 'sentence' && styles.voiceSentenceInputActive,
+              ]}
               multiline
               numberOfLines={3}
-              placeholder='उदा. "Suresh Kumar gaon imliya Kala 13 kilo 800 gram"...'
-              placeholderTextColor="#94A3B8"
+              placeholder={
+                isListening === 'sentence'
+                  ? (language === 'en' ? 'Listening... Speak full entry details now' : 'सुन रहे हैं... नाम, गांव, वजन बोलें...')
+                  : (language === 'en' ? 'e.g. "Suresh Kumar village Rampura 15 kg 50 paid"...' : 'उदा. "सुरेश कुमार गांव रामपुरा 15 किलो 50 रुपये दिए"...')
+              }
+              placeholderTextColor={isListening === 'sentence' ? '#0F5132' : '#94A3B8'}
               value={voiceText}
               onChangeText={setVoiceText}
             />
 
             <View style={styles.voiceActionBtnsRow}>
               <TouchableOpacity
+                style={[
+                  styles.fieldMicButton,
+                  isListening === 'sentence' && styles.fieldMicButtonActive,
+                  { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14 }
+                ]}
+                onPress={() => handleDirectVoiceInput('sentence')}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.fieldMicIcon}>{isListening === 'sentence' ? '🔴' : '🎙️'}</Text>
+                <Text style={[styles.fieldMicLabel, isListening === 'sentence' && styles.fieldMicLabelActive]}>
+                  {isListening === 'sentence' ? (language === 'en' ? 'Listening...' : 'सुन रहे हैं...') : (language === 'en' ? 'Speak' : 'माइक से बोलें')}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
                 style={styles.parseVoiceBtn}
                 onPress={handleApplyFullSentenceVoice}
                 activeOpacity={0.85}
               >
-                <Text style={styles.parseVoiceBtnText}>⚡ AI से फॉर्म भरें (Parse)</Text>
+                <Text style={styles.parseVoiceBtnText}>
+                  {language === 'en' ? '⚡ Fill Form (AI Parse)' : '⚡ AI से फॉर्म भरें (Parse)'}
+                </Text>
               </TouchableOpacity>
 
               {voiceText ? (
@@ -618,7 +756,9 @@ export const NewEntryScreen = ({ navigation, route }) => {
                   onPress={() => setVoiceText('')}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.clearVoiceBtnText}>साफ करें</Text>
+                  <Text style={styles.clearVoiceBtnText}>
+                    {language === 'en' ? 'Clear' : 'साफ करें'}
+                  </Text>
                 </TouchableOpacity>
               ) : null}
             </View>
@@ -628,69 +768,175 @@ export const NewEntryScreen = ({ navigation, route }) => {
         {/* Main Entry Card */}
         <View style={styles.formCard}>
           <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardHeader}>📋 ग्राहक व पिसाई विवरण</Text>
-            <Text style={styles.voiceHintBadge}>🎙️ माइक दबाकर बोलें</Text>
+            <Text style={styles.cardHeader}>
+              {language === 'en' ? '📋 Customer & Milling Details' : '📋 ग्राहक व पिसाई विवरण'}
+            </Text>
+            <Text style={styles.voiceHintBadge}>
+              {language === 'en' ? '🎙️ Tap mic to speak' : '🎙️ माइक दबाकर बोलें'}
+            </Text>
           </View>
 
-          {/* 1. Customer Name with Dedicated Field Mic */}
+          {/* 1. Customer Name with Direct Field Mic */}
           <View style={styles.fieldGroup}>
             <View style={styles.fieldLabelRow}>
-              <Text style={styles.fieldLabel}>ग्राहक का नाम (Customer Name) *</Text>
-              <Text style={styles.fieldTouchHint}>टच करें या माइक से बोलें</Text>
+              <Text style={styles.fieldLabel}>
+                {language === 'en' ? 'Customer Name *' : 'ग्राहक का नाम (Customer Name) *'}
+              </Text>
+              <Text style={styles.fieldTouchHint}>
+                {language === 'en' ? 'Tap or speak' : 'टच करें या माइक से बोलें'}
+              </Text>
             </View>
 
-            <View style={styles.inputWithMicRow}>
+            <View
+              style={[
+                styles.inputWithMicRow,
+                activeTipField === 'name' && styles.inputWithMicRowActive,
+              ]}
+            >
               <TextInput
+                ref={nameInputRef}
                 style={styles.inputWithMicText}
-                placeholder="उदा. रामलाल शर्मा"
+                placeholder={language === 'en' ? 'e.g. Ramlal Sharma' : 'उदा. रामलाल शर्मा'}
                 placeholderTextColor="#94A3B8"
                 value={name}
                 onChangeText={setName}
               />
               <TouchableOpacity
-                style={styles.fieldMicButton}
-                onPress={() => handleOpenFieldVoice('name')}
+                style={[
+                  styles.fieldMicButton,
+                  activeTipField === 'name' && styles.fieldMicButtonActive,
+                ]}
+                onPress={() => handleDirectVoiceInput('name')}
                 activeOpacity={0.8}
               >
                 <Text style={styles.fieldMicIcon}>🎙️</Text>
-                <Text style={styles.fieldMicLabel}>बोलें</Text>
+                <Text
+                  style={[
+                    styles.fieldMicLabel,
+                    activeTipField === 'name' && styles.fieldMicLabelActive,
+                  ]}
+                >
+                  {language === 'en' ? 'Speak' : 'बोलें'}
+                </Text>
               </TouchableOpacity>
+            </View>
+
+            {/* Instant Voice Guidance Banner */}
+            {activeTipField === 'name' && (
+              <View style={styles.keyboardVoiceTipBar}>
+                <Text style={styles.keyboardVoiceTipIcon}>🎙️</Text>
+                <Text style={styles.keyboardVoiceTipText}>
+                  {language === 'en'
+                    ? '👇 Press the 🎙️ MIC on the open keyboard below and speak!'
+                    : '👇 नीचे खुले कीबोर्ड के 🎙️ माइक पर दबाकर नाम बोलें'}
+                </Text>
+                <TouchableOpacity onPress={() => setActiveTipField(null)} style={styles.closeTipBtn}>
+                  <Text style={styles.closeTipText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Quick 1-Touch Customer Name Chips */}
+            <View style={styles.quickChipsInline}>
+              {(customers && customers.length > 0 ? customers.slice(0, 4) : [
+                { name: 'रामलाल शर्मा' },
+                { name: 'सुरेश जाट' },
+                { name: 'कैलाश गुर्जर' },
+                { name: 'मोहन' },
+              ]).map((cust, idx) => (
+                <TouchableOpacity
+                  key={idx}
+                  style={styles.quickChipItem}
+                  onPress={() => {
+                    setName(cust.name);
+                    if (cust.village) setVillage(cust.village);
+                    if (cust.phone) setPhone(cust.phone);
+                    SpeechService.speak(cust.name);
+                  }}
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.quickChipText}>+ {cust.name}</Text>
+                </TouchableOpacity>
+              ))}
             </View>
           </View>
 
-          {/* 2. Village with Dedicated Field Mic */}
+          {/* 2. Village with Direct Field Mic */}
           <View style={styles.fieldGroup}>
             <View style={styles.fieldLabelRow}>
-              <Text style={styles.fieldLabel}>गांव / ढाणी / शहर (Village) *</Text>
-              <Text style={styles.fieldTouchHint}>टच करें या माइक से बोलें</Text>
+              <Text style={styles.fieldLabel}>
+                {language === 'en' ? 'Village / City *' : 'गांव / ढाणी / शहर (Village) *'}
+              </Text>
+              <Text style={styles.fieldTouchHint}>
+                {language === 'en' ? 'Tap or speak' : 'टच करें या माइक से बोलें'}
+              </Text>
             </View>
 
-            <View style={styles.inputWithMicRow}>
+            <View
+              style={[
+                styles.inputWithMicRow,
+                activeTipField === 'village' && styles.inputWithMicRowActive,
+              ]}
+            >
               <TextInput
+                ref={villageInputRef}
                 style={styles.inputWithMicText}
-                placeholder="उदा. रामपुरा"
+                placeholder={language === 'en' ? 'e.g. Rampura' : 'उदा. रामपुरा'}
                 placeholderTextColor="#94A3B8"
                 value={village}
                 onChangeText={setVillage}
               />
               <TouchableOpacity
-                style={styles.fieldMicButton}
-                onPress={() => handleOpenFieldVoice('village')}
+                style={[
+                  styles.fieldMicButton,
+                  activeTipField === 'village' && styles.fieldMicButtonActive,
+                ]}
+                onPress={() => handleDirectVoiceInput('village')}
                 activeOpacity={0.8}
               >
                 <Text style={styles.fieldMicIcon}>🎙️</Text>
-                <Text style={styles.fieldMicLabel}>बोलें</Text>
+                <Text
+                  style={[
+                    styles.fieldMicLabel,
+                    activeTipField === 'village' && styles.fieldMicLabelActive,
+                  ]}
+                >
+                  {language === 'en' ? 'Speak' : 'बोलें'}
+                </Text>
               </TouchableOpacity>
             </View>
+
+            {/* Instant Voice Guidance Banner */}
+            {activeTipField === 'village' && (
+              <View style={styles.keyboardVoiceTipBar}>
+                <Text style={styles.keyboardVoiceTipIcon}>🎙️</Text>
+                <Text style={styles.keyboardVoiceTipText}>
+                  {language === 'en'
+                    ? '👇 Press the 🎙️ MIC on the open keyboard below and speak village!'
+                    : '👇 नीचे खुले कीबोर्ड के 🎙️ माइक पर दबाकर गांव बोलें'}
+                </Text>
+                <TouchableOpacity onPress={() => setActiveTipField(null)} style={styles.closeTipBtn}>
+                  <Text style={styles.closeTipText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
 
-          {/* 3. Mobile Number with Field Mic */}
+          {/* 3. Mobile Number with Direct Field Mic */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>मोबाइल नंबर (वैकल्पिक)</Text>
-            <View style={styles.inputWithMicRow}>
+            <Text style={styles.fieldLabel}>
+              {language === 'en' ? 'Mobile Number (Optional)' : 'मोबाइल नंबर (वैकल्पिक)'}
+            </Text>
+            <View
+              style={[
+                styles.inputWithMicRow,
+                activeTipField === 'phone' && styles.inputWithMicRowActive,
+              ]}
+            >
               <TextInput
+                ref={phoneInputRef}
                 style={styles.inputWithMicText}
-                placeholder="उदा. 9829012345"
+                placeholder={language === 'en' ? 'e.g. 9829012345' : 'उदा. 9829012345'}
                 placeholderTextColor="#94A3B8"
                 keyboardType="phone-pad"
                 maxLength={10}
@@ -698,53 +944,84 @@ export const NewEntryScreen = ({ navigation, route }) => {
                 onChangeText={setPhone}
               />
               <TouchableOpacity
-                style={styles.fieldMicButton}
-                onPress={() => handleOpenFieldVoice('phone')}
+                style={[
+                  styles.fieldMicButton,
+                  activeTipField === 'phone' && styles.fieldMicButtonActive,
+                ]}
+                onPress={() => handleDirectVoiceInput('phone')}
                 activeOpacity={0.8}
               >
                 <Text style={styles.fieldMicIcon}>🎙️</Text>
-                <Text style={styles.fieldMicLabel}>बोलें</Text>
+                <Text
+                  style={[
+                    styles.fieldMicLabel,
+                    activeTipField === 'phone' && styles.fieldMicLabelActive,
+                  ]}
+                >
+                  {language === 'en' ? 'Speak' : 'बोलें'}
+                </Text>
               </TouchableOpacity>
             </View>
+
+            {/* Instant Voice Guidance Banner */}
+            {activeTipField === 'phone' && (
+              <View style={styles.keyboardVoiceTipBar}>
+                <Text style={styles.keyboardVoiceTipIcon}>🎙️</Text>
+                <Text style={styles.keyboardVoiceTipText}>
+                  {language === 'en'
+                    ? '👇 Press the 🎙️ MIC on the open keyboard below and speak number!'
+                    : '👇 नीचे खुले कीबोर्ड के 🎙️ माइक पर दबाकर नंबर बोलें'}
+                </Text>
+                <TouchableOpacity onPress={() => setActiveTipField(null)} style={styles.closeTipBtn}>
+                  <Text style={styles.closeTipText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
 
           {/* Existing Customer Match & Disambiguation Card */}
           {matchedCustomer ? (
             <View style={styles.matchedCustomerCard}>
-              <View style={styles.matchedHeaderRow}>
+              <TouchableOpacity
+                style={styles.matchedHeaderRow}
+                onPress={() => handleSelectExisting(matchedCustomer)}
+                activeOpacity={0.85}
+              >
                 <View style={styles.matchedAvatarCircle}>
                   <Text style={styles.matchedIcon}>👤</Text>
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.matchedTitle}>
-                    पुराना खाता मिला: {matchedCustomer.name} ({matchedCustomer.village || 'ग्राम'})
+                    {language === 'en'
+                      ? `Existing Account Found: ${matchedCustomer.name || matchedCustomer.customerName} (${matchedCustomer.village || 'Village'})`
+                      : `पुराना खाता मिला: ${matchedCustomer.name || matchedCustomer.customerName} (${matchedCustomer.village || 'ग्राम'})`}
                   </Text>
 
                   {/* 1. Mobile number if available */}
                   {matchedCustomer.phone ? (
                     <Text style={styles.matchedPhoneText}>
-                      📞 मोबाइल: {matchedCustomer.phone}
+                      📞 {language === 'en' ? 'Mobile:' : 'मोबाइल:'} {matchedCustomer.phone}
                     </Text>
                   ) : null}
 
                   {/* 2. Cleanly rounded pending balance & total weight (no ugly float tails) */}
                   <Text style={styles.matchedSubtext}>
                     {(matchedCustomer.pendingBalance || 0) > 0
-                      ? `🔴 पिछला बकाया: ₹${formatCleanNum(matchedCustomer.pendingBalance)}`
-                      : '🟢 कोई पिछला बकाया नहीं'}
-                    {matchedCustomer.totalPisaiKg ? ` • कुल पिसाई: ${formatCleanNum(matchedCustomer.totalPisaiKg)} KG` : ''}
+                      ? `🔴 ${language === 'en' ? 'Previous Balance:' : 'पिछला बकाया:'} ₹${formatCleanNum(matchedCustomer.pendingBalance)}`
+                      : (language === 'en' ? '🟢 No previous balance' : '🟢 कोई पिछला बकाया नहीं')}
+                    {matchedCustomer.totalPisaiKg ? ` • ${language === 'en' ? 'Total Milling:' : 'कुल पिसाई:'} ${formatCleanNum(matchedCustomer.totalPisaiKg)} KG` : ''}
                   </Text>
 
                   {/* 3. Last milled item & date */}
                   {getLastMillingInfo(matchedCustomer) ? (
                     <View style={styles.lastMilledPill}>
                       <Text style={styles.lastMilledText}>
-                        🌾 पिछली बार: {getLastMillingInfo(matchedCustomer)}
+                        🌾 {language === 'en' ? 'Last time:' : 'पिछली बार:'} {getLastMillingInfo(matchedCustomer)}
                       </Text>
                     </View>
                   ) : null}
                 </View>
-              </View>
+              </TouchableOpacity>
 
               <View style={styles.disambiguationButtonsRow}>
                 <TouchableOpacity
@@ -752,7 +1029,7 @@ export const NewEntryScreen = ({ navigation, route }) => {
                     styles.disambiguationBtn,
                     !useSeparateProfile ? styles.disambiguationBtnActive : styles.disambiguationBtnInactive,
                   ]}
-                  onPress={handleSelectExisting}
+                  onPress={() => handleSelectExisting(matchedCustomer)}
                   activeOpacity={0.8}
                 >
                   <Text
@@ -761,7 +1038,7 @@ export const NewEntryScreen = ({ navigation, route }) => {
                       !useSeparateProfile ? styles.disambiguationBtnTextActive : styles.disambiguationBtnTextInactive,
                     ]}
                   >
-                    ✓ इसी खाते में जोड़ें
+                    {language === 'en' ? '✓ Add to this account' : '✓ इसी खाते में जोड़ें'}
                   </Text>
                 </TouchableOpacity>
 
@@ -779,7 +1056,7 @@ export const NewEntryScreen = ({ navigation, route }) => {
                       useSeparateProfile ? styles.disambiguationBtnTextActive : styles.disambiguationBtnTextInactive,
                     ]}
                   >
-                    ➕ यह अलग ग्राहक हैं (नया खाता)
+                    {language === 'en' ? '➕ Different Customer (New)' : '➕ यह अलग ग्राहक हैं (नया खाता)'}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -958,121 +1235,6 @@ export const NewEntryScreen = ({ navigation, route }) => {
           )}
         </TouchableOpacity>
       </ScrollView>
-
-      {/* Dedicated Single Field Voice Modal (for Customer Name, Village, Phone) */}
-      {activeVoiceField && (
-        <Modal
-          visible={!!activeVoiceField}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setActiveVoiceField(null)}
-        >
-          <TouchableOpacity
-            style={styles.fieldVoiceOverlay}
-            activeOpacity={1}
-            onPress={() => setActiveVoiceField(null)}
-          >
-            <View style={styles.fieldVoiceSheet}>
-              <View style={styles.sheetHandle} />
-
-              {/* Title based on active field */}
-              <Text style={styles.fieldVoiceModalTitle}>
-                {activeVoiceField === 'name'
-                  ? '🎙️ ग्राहक का नाम बोलें'
-                  : activeVoiceField === 'village'
-                  ? '🎙️ गांव / ढाणी का नाम बोलें'
-                  : '🎙️ मोबाइल नंबर बोलें'}
-              </Text>
-
-              {/* Helpful Voice Typing Tip */}
-              <View style={styles.voiceKeyboardTip}>
-                <Text style={styles.voiceKeyboardTipIcon}>💡</Text>
-                <Text style={styles.voiceKeyboardTipText}>
-                  नीचे खुले कीबोर्ड के <Text style={{ fontWeight: '800', color: '#0F5132' }}>🎙️ माइक (Voice Typing)</Text> पर दबाकर बोलें। जो आप बोलेंगे, वही यहाँ लिखा जाएगा:
-                </Text>
-              </View>
-
-              {/* Real Editable Input Box with autoFocus */}
-              <View style={styles.voiceLiveInputWrapper}>
-                <TextInput
-                  style={styles.voiceLiveInput}
-                  autoFocus={true}
-                  placeholder={
-                    activeVoiceField === 'name'
-                      ? 'माइक से नाम बोलें या लिखें...'
-                      : activeVoiceField === 'village'
-                      ? 'माइक से गांव का नाम बोलें...'
-                      : 'मोबाइल नंबर बोलें या लिखें...'
-                  }
-                  placeholderTextColor="#94A3B8"
-                  value={fieldSpokenVal}
-                  onChangeText={setFieldSpokenVal}
-                />
-                {fieldSpokenVal ? (
-                  <TouchableOpacity
-                    onPress={() => setFieldSpokenVal('')}
-                    style={styles.liveClearBtn}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <Text style={styles.liveClearText}>✕</Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-
-              {/* Confirm / OK Button */}
-              <TouchableOpacity
-                style={[
-                  styles.fieldVoiceConfirmBtn,
-                  !fieldSpokenVal.trim() && styles.fieldVoiceConfirmBtnDisabled,
-                ]}
-                onPress={() => handleApplyFieldVoice(fieldSpokenVal)}
-                activeOpacity={0.88}
-                disabled={!fieldSpokenVal.trim()}
-              >
-                <Text style={styles.fieldVoiceConfirmBtnText}>
-                  ✅ यह {activeVoiceField === 'name' ? 'नाम' : activeVoiceField === 'village' ? 'गांव' : 'नंबर'} भरें (OK)
-                </Text>
-              </TouchableOpacity>
-
-              {/* Quick 1-Tap Suggestions */}
-              <Text style={styles.suggestionsHeader}>
-                {activeVoiceField === 'name'
-                  ? '🌾 या 1-टच में लोकप्रिय नाम चुनें:'
-                  : activeVoiceField === 'village'
-                  ? '📍 या 1-टच में गांव चुनें:'
-                  : 'लोकप्रिय नंबर:'}
-              </Text>
-
-              <View style={styles.suggestionsRow}>
-                {(activeVoiceField === 'name'
-                  ? NAME_SUGGESTIONS
-                  : activeVoiceField === 'village'
-                  ? VILLAGE_SUGGESTIONS
-                  : ['9829012345', '9414012345']
-                ).map((sugg, idx) => (
-                  <TouchableOpacity
-                    key={idx}
-                    style={styles.suggChip}
-                    onPress={() => handleApplyFieldVoice(sugg)}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={styles.suggChipText}>{sugg}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              {/* Cancel Button */}
-              <TouchableOpacity
-                style={styles.fieldVoiceCancelBtn}
-                onPress={() => setActiveVoiceField(null)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.fieldVoiceCancelText}>रद्द करें (Cancel)</Text>
-              </TouchableOpacity>
-            </View>
-          </TouchableOpacity>
-        </Modal>
-      )}
     </View>
   );
 };
@@ -1528,138 +1690,73 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 
-  // Dedicated Field Voice Modal Styles
-  fieldVoiceOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
+  // Direct Voice Listening Active Styles
+  inputWithMicRowActive: {
+    borderColor: '#10B981',
+    backgroundColor: '#F0FDF4',
+    borderWidth: 2,
   },
-  fieldVoiceSheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 28,
+  fieldMicButtonActive: {
+    backgroundColor: '#DC2626',
+    borderColor: '#B91C1C',
   },
-  sheetHandle: {
-    width: 44,
-    height: 4,
-    backgroundColor: '#CBD5E1',
-    borderRadius: 2,
-    alignSelf: 'center',
-    marginBottom: 14,
-  },
-  fieldVoiceModalTitle: {
-    fontSize: 19,
+  fieldMicLabelActive: {
+    color: '#FFFFFF',
     fontWeight: '900',
-    color: '#0A2E14',
-    textAlign: 'center',
-    marginBottom: 10,
   },
-  voiceKeyboardTip: {
+  voiceSentenceInputActive: {
+    borderColor: '#10B981',
+    backgroundColor: '#F0FDF4',
+    borderWidth: 2,
+  },
+  keyboardVoiceTipBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#EDF5EE',
-    paddingVertical: 9,
-    paddingHorizontal: 12,
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1.5,
+    borderColor: '#22C55E',
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
-    marginBottom: 12,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    marginTop: 6,
+    gap: 6,
   },
-  voiceKeyboardTipIcon: {
+  keyboardVoiceTipIcon: {
     fontSize: 16,
   },
-  voiceKeyboardTipText: {
+  keyboardVoiceTipText: {
     flex: 1,
-    fontSize: 12.5,
-    color: '#334155',
-    lineHeight: 18,
-  },
-  voiceLiveInputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: '#059669',
-    paddingHorizontal: 14,
-    height: 54,
-    marginBottom: 14,
-  },
-  voiceLiveInput: {
-    flex: 1,
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  liveClearBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  liveClearText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#64748B',
-  },
-  fieldVoiceConfirmBtn: {
-    backgroundColor: '#0F5132',
-    borderRadius: 24,
-    height: 50,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-    elevation: 2,
-  },
-  fieldVoiceConfirmBtnDisabled: {
-    opacity: 0.5,
-  },
-  fieldVoiceConfirmBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15.5,
-    fontWeight: '800',
-  },
-  suggestionsHeader: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#475569',
-    marginBottom: 8,
+    color: '#14532D',
+    lineHeight: 17,
   },
-  suggestionsRow: {
+  closeTipBtn: {
+    padding: 4,
+  },
+  closeTipText: {
+    fontSize: 13,
+    color: '#15803D',
+    fontWeight: '900',
+  },
+  quickChipsInline: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 14,
+    gap: 6,
+    marginTop: 8,
   },
-  suggChip: {
-    backgroundColor: '#EDF5EE',
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
-  },
-  suggChipText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#065F46',
-  },
-  fieldVoiceCancelBtn: {
+  quickChipItem: {
     backgroundColor: '#F1F5F9',
-    borderRadius: 20,
-    paddingVertical: 12,
-    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 14,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
   },
-  fieldVoiceCancelText: {
-    fontSize: 13.5,
+  quickChipText: {
+    fontSize: 12,
     fontWeight: '700',
-    color: '#64748B',
+    color: '#334155',
   },
 
   // Token Modal Styles

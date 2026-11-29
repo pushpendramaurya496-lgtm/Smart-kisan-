@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, BackHandler } from 'react-native';
+import { View, StyleSheet, BackHandler, ActivityIndicator } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
+import { useChakki } from '../context/ChakkiContext';
 import { GetStartedScreen } from '../screens/GetStartedScreen';
 import { LanguageSelectScreen } from '../screens/LanguageSelectScreen';
 import { LoginPhoneScreen } from '../screens/LoginPhoneScreen';
@@ -25,27 +26,39 @@ import { RateAppScreen } from '../screens/RateAppScreen';
 import { AboutFounderScreen } from '../screens/AboutFounderScreen';
 
 export const AppNavigator = () => {
-  // App starts on Language Selection Screen (Hindi & English option at startup)
-  const [history, setHistory] = useState([{ name: 'LanguageSelect', params: {} }]);
+  const { currentUser, loading } = useChakki();
 
-  const current = history[history.length - 1] || { name: 'Home', params: {} };
+  // Persistent Auth Session: If user already logged in / created account, open Home directly.
+  // First time install or logged out users will start on LanguageSelect.
+  const [history, setHistory] = useState(null);
+
+  useEffect(() => {
+    if (!loading && history === null) {
+      // Always show GetStarted splash screen first on every app open.
+      // On "Get Started" button press, the GetStartedScreen will decide where to go
+      // (Home if already logged in, LanguageSelect if new user).
+      setHistory([{ name: 'GetStarted', params: {} }]);
+    }
+  }, [loading, currentUser, history]);
+
+  const current = history && history.length > 0 ? history[history.length - 1] : { name: 'Home', params: {} };
 
   const navigation = {
     navigate: (name, params = {}) => {
-      setHistory((prev) => [...prev, { name, params }]);
+      setHistory((prev) => (prev ? [...prev, { name, params }] : [{ name, params }]));
     },
     replace: (name, params = {}) => {
       setHistory([{ name, params }]);
     },
     goBack: () => {
-      setHistory((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
+      setHistory((prev) => (prev && prev.length > 1 ? prev.slice(0, -1) : prev));
     },
   };
 
   // Hardware Back Button (Android)
   useEffect(() => {
     const onBackPress = () => {
-      if (history.length > 1) {
+      if (history && history.length > 1) {
         navigation.goBack();
         return true;
       }
@@ -54,6 +67,15 @@ export const AppNavigator = () => {
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
   }, [history]);
+
+  // Loading Screen while verifying persisted user auth session
+  if (loading || history === null) {
+    return (
+      <View style={[styles.container, styles.loadingCenter]}>
+        <ActivityIndicator size="large" color="#16A34A" />
+      </View>
+    );
+  }
 
   const renderScreen = () => {
     switch (current.name) {
@@ -74,7 +96,7 @@ export const AppNavigator = () => {
       case 'VoiceAssistant':
         return <VoiceAssistantScreen navigation={navigation} route={{ params: current.params }} />;
       case 'GrahakKhata':
-        return <GrahakKhataScreen navigation={navigation} route={{ params: current.params }} />;
+        return <TotalCustomerDashboardScreen navigation={navigation} route={{ params: current.params }} />;
       case 'BillPrint':
         return <BillPrintScreen navigation={navigation} route={{ params: current.params }} />;
       case 'NewEntry':
@@ -126,5 +148,10 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#0A2E14',
+  },
+  loadingCenter: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
   },
 });

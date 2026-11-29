@@ -1,4 +1,4 @@
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, resilientApiFetch } from './apiConfig';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const getAuthHeaders = async () => {
@@ -10,20 +10,6 @@ const getAuthHeaders = async () => {
   return headers;
 };
 
-// Resilient fast fetch wrapper with 8-second timeout for reliable Wi-Fi network requests
-const fetchWithTimeout = async (url, options = {}, timeoutMs = 8000) => {
-  const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { ...options, signal: controller.signal });
-    clearTimeout(id);
-    return res;
-  } catch (err) {
-    clearTimeout(id);
-    throw err;
-  }
-};
-
 export const DashboardApiService = {
   /**
    * Overall dashboard stats for HomeScreen
@@ -31,7 +17,7 @@ export const DashboardApiService = {
   async getStats() {
     try {
       const headers = await getAuthHeaders();
-      const res = await fetchWithTimeout(`${API_BASE_URL}/dashboard/stats`, { headers }, 6000);
+      const res = await resilientApiFetch('/dashboard/stats', { headers }, 3500);
       const json = await res.json();
       if (json.success && json.data) {
         return json.data;
@@ -48,9 +34,9 @@ export const DashboardApiService = {
   async getEarnings(period = 'today', date = null) {
     try {
       const headers = await getAuthHeaders();
-      let url = `${API_BASE_URL}/dashboard/earnings?period=${period}`;
-      if (date) url += `&date=${encodeURIComponent(date)}`;
-      const res = await fetchWithTimeout(url, { headers }, 6000);
+      let path = `/dashboard/earnings?period=${period}`;
+      if (date) path += `&date=${encodeURIComponent(date)}`;
+      const res = await resilientApiFetch(path, { headers }, 3500);
       const json = await res.json();
       if (json.success && json.data) {
         return json.data;
@@ -67,9 +53,9 @@ export const DashboardApiService = {
   async getMilling(period = 'today', date = null) {
     try {
       const headers = await getAuthHeaders();
-      let url = `${API_BASE_URL}/dashboard/milling?period=${period}`;
-      if (date) url += `&date=${encodeURIComponent(date)}`;
-      const res = await fetchWithTimeout(url, { headers }, 6000);
+      let path = `/dashboard/milling?period=${period}`;
+      if (date) path += `&date=${encodeURIComponent(date)}`;
+      const res = await resilientApiFetch(path, { headers }, 3500);
       const json = await res.json();
       if (json.success && json.data) {
         return json.data;
@@ -86,7 +72,7 @@ export const DashboardApiService = {
   async getPending() {
     try {
       const headers = await getAuthHeaders();
-      const res = await fetchWithTimeout(`${API_BASE_URL}/dashboard/pending`, { headers }, 6000);
+      const res = await resilientApiFetch('/dashboard/pending', { headers }, 3500);
       const json = await res.json();
       if (json.success && json.data) {
         return json.data;
@@ -103,9 +89,9 @@ export const DashboardApiService = {
   async getCustomers(period = 'today', date = null) {
     try {
       const headers = await getAuthHeaders();
-      let url = `${API_BASE_URL}/dashboard/customers?period=${period}`;
-      if (date) url += `&date=${encodeURIComponent(date)}`;
-      const res = await fetchWithTimeout(url, { headers }, 6000);
+      let path = `/dashboard/customers?period=${period}`;
+      if (date) path += `&date=${encodeURIComponent(date)}`;
+      const res = await resilientApiFetch(path, { headers }, 3500);
       const json = await res.json();
       if (json.success && json.data) {
         return json.data;
@@ -122,9 +108,9 @@ export const DashboardApiService = {
   async getDeliveryHistory(period = 'today', date = null) {
     try {
       const headers = await getAuthHeaders();
-      let url = `${API_BASE_URL}/dashboard/deliveries?period=${period}`;
-      if (date) url += `&date=${encodeURIComponent(date)}`;
-      const res = await fetchWithTimeout(url, { headers }, 6000);
+      let path = `/dashboard/deliveries?period=${period}`;
+      if (date) path += `&date=${encodeURIComponent(date)}`;
+      const res = await resilientApiFetch(path, { headers }, 3500);
       const json = await res.json();
       if (json.success && json.data) {
         return json.data;

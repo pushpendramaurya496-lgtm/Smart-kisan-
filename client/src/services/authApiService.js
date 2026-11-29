@@ -424,6 +424,7 @@ export const AuthApiService = {
       if (token) await AsyncStorage.setItem('@chakki_token', token);
       await AsyncStorage.setItem('@chakki_user', JSON.stringify(userObj));
       if (cleanPhone) await AsyncStorage.setItem('@chakki_login_phone', cleanPhone);
+      await AsyncStorage.setItem('@chakki_is_logged_in', 'true');
     } catch (e) {}
   },
 
@@ -553,6 +554,9 @@ export const AuthApiService = {
       }
       await AsyncStorage.removeItem('@chakki_token');
       await AsyncStorage.removeItem('@chakki_user');
+      await AsyncStorage.removeItem('@chakki_login_phone');
+      await AsyncStorage.removeItem('@chakki_saved_mpin');
+      await AsyncStorage.setItem('@chakki_is_logged_in', 'false');
       return true;
     } catch (e) {
       return false;

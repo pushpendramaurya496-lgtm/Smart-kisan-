@@ -647,13 +647,16 @@ const getPendingBreakdown = asyncHandler(async (req, res) => {
         name: c.name,
         village: c.village,
         phone: c.phone || '',
-        category: latestEntry ? latestEntry.itemLabel : 'गेहूं पिसाई',
+        category: latestEntry ? latestEntry.itemLabel : (c.lastMilledItem || 'गेहूं पिसाई'),
         weight: latestEntry ? `${latestEntry.weightKg} KG` : `${c.totalWeightMilledKg || 0} KG`,
+        weightKg: latestEntry ? latestEntry.weightKg : (c.totalWeightMilledKg || 0),
+        totalWeightMilledKg: c.totalWeightMilledKg || 0,
         dateLabel,
         periodKey,
         totalBill: Number(c.totalBilledAmount) || bal,
         paid: Number(c.totalPaidAmount) || 0,
         pending: bal,
+        totalOrdersCount: c.totalOrdersCount || 1,
       });
     }
   }
@@ -793,6 +796,7 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
         amount: (c.pendingBalance || 0) > 0 ? 'बाकी' : 'चुकाया',
         isPending: (c.pendingBalance || 0) > 0,
         pendingBalance: c.pendingBalance || 0,
+        isDelivered: c.isDelivered || false,
         totalOrdersCount: c.totalOrdersCount || 1,
         createdAt: c.createdAt || c.lastVisitDate,
       });
@@ -831,6 +835,7 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
           amount: pAmt > 0 ? 'बाकी' : 'चुकाया',
           isPending: pAmt > 0,
           pendingBalance: pAmt,
+          isDelivered: e.isDelivered || false,
           totalOrdersCount: 1,
           createdAt: e.createdAt,
           firstCreatedAt: e.createdAt,

@@ -19,6 +19,7 @@ import { DashboardApiService } from '../services/dashboardApiService';
 import { ChakkiCalendarModal } from '../components/ChakkiCalendarModal';
 import { useChakki } from '../context/ChakkiContext';
 import { getCustomerTimestamp, formatArrivalTime } from '../utils/customerTimestampHelper';
+import { localizeItemName, localizeTimeStr } from '../constants/translations';
 
 const { width } = Dimensions.get('window');
 
@@ -132,7 +133,8 @@ export const resolveCategoryMeta = (itemType = '', itemLabel = '') => {
 export const TotalCustomerDashboardScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const topSafePadding = Math.max(insets.top || 0, 42);
-  const { stats, customers: contextCustomers } = useChakki();
+  const { stats, customers: contextCustomers, t, language } = useChakki();
+  const isEnglish = language === 'en';
 
   const [customers, setCustomers] = useState([]);
   const [categoryCounts, setCategoryCounts] = useState({
@@ -209,8 +211,8 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
   };
 
   // Resilient customer directory:
-  // When API data is available from backend, customers is authoritative.
-  // When offline / API data not yet loaded, fallback to context customers.
+  // Always merge server customers AND locally added/updated context customers
+  // so newly entered customers immediately appear on screen and are never dropped!
   const custMap = new Map();
 
   if (hasApiData && customers && customers.length > 0) {
@@ -243,29 +245,32 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
         timeDisplay,
       });
     });
-  } else {
-    // 2. Offline fallback from local context
-    (contextCustomers || []).forEach((c) => {
-      const key = getCustomerDedupKey(c);
-      const lastMilled = (c.lastMilledItem || c.lastItemMilled || (c.history && c.history[0]?.itemLabel) || (c.history && c.history[0]?.item) || '').toString();
-      const meta = resolveCategoryMeta(c.itemType, lastMilled);
+  }
 
-      const wtNum = Number(c.lastMilledWeight || c.totalPisaiKg || c.weightKg || (c.history && c.history[0]?.weight) || 40);
-      const pendNum = Number(c.pendingBalance) || 0;
-      const paidNum = Number(c.paidAmount || c.paid || 0);
-      const totBill = Number(c.totalBill || (pendNum + paidNum));
-      const ts = getCustomerTimestamp(c);
-      const timeDisplay = formatArrivalTime(c) || 'आज';
+  // 2. Always merge local context customers so newly added customers show immediately
+  (contextCustomers || []).forEach((c) => {
+    const key = getCustomerDedupKey(c);
+    const lastMilled = (c.lastMilledItem || c.lastItemMilled || (c.history && c.history[0]?.itemLabel) || (c.history && c.history[0]?.item) || '').toString();
+    const meta = resolveCategoryMeta(c.itemType, lastMilled);
 
+    const wtNum = Number(c.lastMilledWeight || c.totalPisaiKg || c.weightKg || (c.history && (c.history[0]?.weightKg || c.history[0]?.weight)) || 0);
+    const pendNum = Number(c.pendingBalance) || 0;
+    const paidNum = Number(c.paidAmount || c.paid || 0);
+    const totBill = Number(c.totalBill || (pendNum + paidNum));
+    const ts = getCustomerTimestamp(c);
+    const timeDisplay = formatArrivalTime(c) || 'आज';
+
+    const existing = custMap.get(key);
+    if (!existing) {
       custMap.set(key, {
-        id: c.id || c._id,
-        customerId: c.id || c._id,
+        id: c.id || c.customerId || c._id || `cust_${Date.now()}`,
+        customerId: c.customerId || c.id || c._id,
         name: c.name || c.customerName,
         village: c.village || 'ग्राम',
         phone: c.phone || '',
         category: meta.name,
         categoryKey: meta.key,
-        weight: `${formatCleanNum(wtNum)} KG`,
+        weight: wtNum > 0 ? `${formatCleanNum(wtNum)} KG` : '',
         weightKg: wtNum,
         amount: pendNum > 0 ? `₹${formatCleanNum(pendNum)} बाकी` : 'चुकाया',
         isPending: pendNum > 0,
@@ -280,14 +285,24 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
         orderIndex: ts,
         timeDisplay,
       });
-    });
-  }
+    } else {
+      if (pendNum > (existing.pendingBalance || 0)) {
+        existing.pendingBalance = pendNum;
+        existing.amount = `₹${formatCleanNum(pendNum)} बाकी`;
+        existing.isPending = true;
+      }
+      if (wtNum > (existing.weightKg || 0)) {
+        existing.weightKg = wtNum;
+        existing.weight = `${formatCleanNum(wtNum)} KG`;
+      }
+    }
+  });
 
   const effectiveCustomers = Array.from(custMap.values());
 
   // SORT BY ARRIVAL SEQUENCE:
-  // 'first_come' (DEFAULT): जो ग्राहक पहले आया वो सबसे ऊपर (#1, #2, #3...)
-  // 'latest': नया ग्राहक ऊपर
+  // 'first_come': जो ग्राहक पहले आया वो सबसे ऊपर (#1, #2, #3...)
+  // 'latest' (DEFAULT): नया ग्राहक ऊपर
   effectiveCustomers.sort((a, b) => {
     const tokA = a.tokenNumber ? parseInt(a.tokenNumber, 10) : NaN;
     const tokB = b.tokenNumber ? parseInt(b.tokenNumber, 10) : NaN;
@@ -307,30 +322,39 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
 
   // Live real-time category counts strictly matching current customers on screen
   const getCategoryCount = (catKey) => {
-    if (hasApiData && categoryCounts && categoryCounts[catKey] !== undefined) {
-      return categoryCounts[catKey];
-    }
-    return effectiveCustomers.filter(c => c.categoryKey === catKey).length;
+    const apiCount = (hasApiData && categoryCounts && categoryCounts[catKey] !== undefined)
+      ? Number(categoryCounts[catKey]) || 0
+      : 0;
+    const localCount = effectiveCustomers.filter(c => c.categoryKey === catKey).length;
+    return Math.max(apiCount, localCount);
   };
   
-  // Total customer count: authoritative API / server stats takes precedence so inside matches outside exactly
-  const totalCount = hasApiData
-    ? (totalDbCustomers !== undefined && totalDbCustomers !== null ? totalDbCustomers : effectiveCustomers.length)
-    : (stats?.totalCustomers !== undefined ? Number(stats.totalCustomers) : effectiveCustomers.length);
+  // Total customer count: takes maximum of server DB, context stats and live merged records so it never underreports
+  const totalCount = Math.max(
+    Number(totalDbCustomers) || 0,
+    Number(stats?.totalCustomers) || 0,
+    effectiveCustomers.length
+  );
 
-  // Filtered customer list
+  // Filtered customer list (Search by Name, Village, Mobile Number, or Category)
   const filteredCustomers = effectiveCustomers.filter(c => {
     // Category filter
     if (selectedCategory && c.categoryKey !== selectedCategory) {
       return false;
     }
-    // Search filter (name or village)
+    // Search filter (name, village, mobile number, category)
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
-      const matchName = c.name.toLowerCase().includes(q);
-      const matchVillage = c.village.toLowerCase().includes(q);
-      const matchCat = c.category.toLowerCase().includes(q);
-      return matchName || matchVillage || matchCat;
+      const cleanDigitsQ = q.replace(/\D/g, '');
+      const matchName = (c.name || '').toLowerCase().includes(q);
+      const matchVillage = (c.village || '').toLowerCase().includes(q);
+      const matchCat = (c.category || '').toLowerCase().includes(q);
+
+      const rawPhone = (c.phone || '').toString();
+      const cleanPhone = rawPhone.replace(/\D/g, '');
+      const matchPhone = (cleanDigitsQ.length > 0 && cleanPhone.includes(cleanDigitsQ)) || rawPhone.toLowerCase().includes(q);
+
+      return matchName || matchVillage || matchCat || matchPhone;
     }
     return true;
   });
@@ -339,7 +363,7 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } catch (e) {}
-    SpeechService.speak('ग्राहक का नाम या गाँव बोलें...');
+    SpeechService.speak('ग्राहक का नाम, गाँव या मोबाइल नंबर बोलें...');
   };
 
   const handleCategoryPress = (catKey) => {
@@ -367,13 +391,14 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
         category: customer.category,
         weight: customer.weight,
         weightKg: customer.weightKg || parseFloat(customer.weight) || 0,
-        totalBill: customer.totalBill || (customer.isPending ? customer.pendingBalance || 100 : 100),
-        totalBilled: Number(customer.totalBill) || (customer.pendingBalance || 0) + (customer.paid || 0) || 100,
-        pendingBalance: customer.pendingBalance || (customer.isPending ? 100 : 0),
-        paid: customer.paid || 0,
-        totalPaid: customer.paid || 0,
+        totalBill: Number(customer.totalBill || customer.totalAmount) || (Number(customer.pendingBalance || 0) + Number(customer.paid || 0)) || (Number(customer.weightKg || customer.weight || 0) * (Number(customer.ratePerKg || customer.rate) || 4)) || 0,
+        totalBilled: Number(customer.totalBilled || customer.totalBill || customer.totalAmount) || (Number(customer.pendingBalance || 0) + Number(customer.paid || 0)) || (Number(customer.weightKg || customer.weight || 0) * (Number(customer.ratePerKg || customer.rate) || 4)) || 0,
+        pendingBalance: Number(customer.pendingBalance) || 0,
+        paid: Number(customer.paid || customer.totalPaid || customer.amountPaid) || 0,
+        totalPaid: Number(customer.paid || customer.totalPaid || customer.amountPaid) || 0,
         totalWeightMilledKg: customer.weightKg || parseFloat(customer.weight) || 0,
         totalOrdersCount: customer.totalOrdersCount || 1,
+        history: customer.history || [],
       },
     });
   };
@@ -416,8 +441,8 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
               resizeMode="contain"
             />
             <View style={styles.headerTitleColumn}>
-              <Text style={styles.headerMainTitle}>Total Customer</Text>
-              <Text style={styles.headerSubtitle}>आज के ग्राहकों का पूरा रिकॉर्ड</Text>
+              <Text style={styles.headerMainTitle}>{isEnglish ? 'Total Customers' : 'कुल ग्राहक'}</Text>
+              <Text style={styles.headerSubtitle}>{isEnglish ? "Today's complete customer records" : 'आज के ग्राहकों का पूरा रिकॉर्ड'}</Text>
             </View>
           </View>
 
@@ -450,12 +475,12 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
             />
           }
         >
-          {/* ── 2. SEARCH BOX (Full Width, Name or Village) ── */}
+          {/* ── 2. SEARCH BOX (Search by Name, Village, or Mobile Number) ── */}
           <View style={styles.searchBoxContainer}>
             <SearchMagnifierIcon />
             <TextInput
               style={styles.searchInput}
-              placeholder="नाम या गाँव से ग्राहक खोजें..."
+              placeholder={isEnglish ? 'Search by name, village or mobile...' : 'नाम, गाँव या मोबाइल नंबर से खोजें...'}
               placeholderTextColor="#778294"
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -474,8 +499,8 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
           {/* ── 3. TOTAL CUSTOMER CARD (Large White Card) ── */}
           <View style={styles.totalCustomerCard}>
             <View style={styles.totalCardLeft}>
-              <Text style={styles.totalCardLabel}>कुल ग्राहक</Text>
-              <Text style={styles.totalCardCountLarge}>{totalCount} ग्राहक</Text>
+              <Text style={styles.totalCardLabel}>{isEnglish ? 'Total Customers' : 'कुल ग्राहक'}</Text>
+              <Text style={styles.totalCardCountLarge}>{totalCount} {isEnglish ? 'Customers' : 'ग्राहक'}</Text>
             </View>
             <Image
               source={iconUsersGroupImg}
@@ -488,10 +513,10 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
           <View style={styles.sectionHeadingRow}>
             <View style={styles.sectionHeadingLeft}>
               <View style={styles.verticalGreenBar} />
-              <Text style={styles.sectionHeadingTitle}>पिसाई के अनुसार ग्राहक</Text>
+              <Text style={styles.sectionHeadingTitle}>{isEnglish ? 'Customers by Milling' : 'पिसाई के अनुसार ग्राहक'}</Text>
             </View>
             <View style={styles.scrollHintRow}>
-              <Text style={styles.scrollHintText}>दाएं स्क्रॉल करें ➔</Text>
+              <Text style={styles.scrollHintText}>{isEnglish ? 'Scroll right ➔' : 'दाएं स्क्रॉल करें ➔'}</Text>
             </View>
           </View>
 
@@ -516,16 +541,16 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
                   ]}
                 >
                   <Text style={[styles.categoryNameText, isSelected && styles.categoryNameTextSelected]} numberOfLines={1}>
-                    {cat.icon} {cat.name}
+                    {cat.icon} {isEnglish ? localizeItemName(cat.name, language) : cat.name}
                   </Text>
                   <Text style={[styles.categoryCountNumber, isSelected && styles.categoryCountNumberSelected]}>
                     {count}
                   </Text>
-                  <Text style={styles.categorySubText}>ग्राहक</Text>
+                  <Text style={styles.categorySubText}>{isEnglish ? 'Customers' : 'ग्राहक'}</Text>
                   <View style={styles.btnDekheWrapper}>
                     <View style={[styles.btnDekhePill, isSelected && styles.btnDekhePillSelected]}>
                       <Text style={styles.btnDekheText}>
-                        {isSelected ? 'हटाएं' : 'देखें'}
+                        {isSelected ? (isEnglish ? 'Clear' : 'हटाएं') : (isEnglish ? 'View' : 'देखें')}
                       </Text>
                     </View>
                   </View>
@@ -538,7 +563,7 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
           <View style={styles.sectionHeadingRow}>
             <View style={styles.sectionHeadingLeft}>
               <View style={styles.verticalGreenBar} />
-              <Text style={styles.sectionHeadingTitle}>ग्राहक सूची</Text>
+              <Text style={styles.sectionHeadingTitle}>{isEnglish ? 'Customer List' : 'ग्राहक सूची'}</Text>
             </View>
 
             <View style={styles.sectionHeadingActions}>
@@ -552,7 +577,7 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
                 style={styles.sortTogglePill}
               >
                 <Text style={styles.sortToggleText}>
-                  {sortOrder === 'latest' ? '⚡ नए पहले (ऊपर)' : '⏱️ पुराने से नया'}
+                  {sortOrder === 'latest' ? (isEnglish ? '⚡ Newest first' : '⚡ नए पहले (ऊपर)') : (isEnglish ? '⏱️ Oldest first' : '⏱️ पुराने से नया')}
                 </Text>
               </TouchableOpacity>
 
@@ -563,7 +588,7 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
                   onPress={() => setSelectedCategory(null)}
                   style={styles.resetFilterButton}
                 >
-                  <Text style={styles.resetFilterText}>सभी (✕)</Text>
+                  <Text style={styles.resetFilterText}>{isEnglish ? 'All (✕)' : 'सभी (✕)'}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -573,7 +598,7 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
           <View style={styles.customerListContainer}>
             {filteredCustomers.length === 0 ? (
               <View style={styles.emptyListContainer}>
-                <Text style={styles.emptyListText}>कोई ग्राहक रिकॉर्ड नहीं मिला</Text>
+                <Text style={styles.emptyListText}>{isEnglish ? 'No customer records found' : 'कोई ग्राहक रिकॉर्ड नहीं मिला'}</Text>
               </View>
             ) : (
               filteredCustomers.map((cust, index) => (
@@ -591,18 +616,26 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
                       </View>
                       <Text style={styles.custNameText} numberOfLines={1}>
                         {cust.name}
-                        <Text style={styles.custVillageText}> · गाँव: {cust.village}</Text>
+                        <Text style={styles.custVillageText}> · {isEnglish ? 'Village:' : 'गाँव:'} {cust.village}</Text>
                       </Text>
                     </View>
-                    {cust.timeDisplay ? (
-                      <Text style={styles.custTimeSubText}>🕒 {cust.timeDisplay}</Text>
-                    ) : null}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3, flexWrap: 'wrap' }}>
+                      {cust.phone ? (
+                        <Text style={styles.custTimeSubText}>📞 {cust.phone}  </Text>
+                      ) : null}
+                      <Text style={[styles.custTimeSubText, { color: '#047857', fontWeight: '700' }]}>
+                        🔄 {cust.totalOrdersCount || (cust.history ? cust.history.length : 1)} {isEnglish ? 'Visits' : 'बार आए'}
+                      </Text>
+                      {cust.timeDisplay ? (
+                        <Text style={styles.custTimeSubText}> • 🕒 {localizeTimeStr(cust.timeDisplay, language)}</Text>
+                      ) : null}
+                    </View>
                   </View>
 
                   {/* Middle: Category · Weight */}
                   <View style={styles.custMidCol}>
                     <Text style={styles.custCategoryText} numberOfLines={1}>
-                      {cust.category} · {cust.weight}
+                      {localizeItemName(cust.category, language)} · {cust.weight}
                     </Text>
                   </View>
 
@@ -614,7 +647,7 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
                         cust.isPending && styles.custPendingText,
                       ]}
                     >
-                      {cust.amount}
+                      {cust.isPending ? `₹${formatCleanNum(cust.pendingBalance)} ${isEnglish ? 'Due' : 'बाकी'}` : (isEnglish ? 'Paid' : 'चुकाया')}
                     </Text>
                   </View>
                 </TouchableOpacity>

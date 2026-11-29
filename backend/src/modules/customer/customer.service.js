@@ -87,19 +87,24 @@ class CustomerService {
    * 3. Get Customer Detail with Full Khata Ledger & Order History
    */
   static async getCustomerDetail(ownerId, customerId) {
-    const resolvedOwnerId = await CustomerService.resolveOwnerId(ownerId);
-    const query = { _id: customerId };
-    if (resolvedOwnerId) query.ownerId = resolvedOwnerId;
-
-    const customer = await Customer.findOne(query);
+    let customer = null;
+    if (typeof customerId === 'string' && customerId.match(/^[0-9a-fA-F]{24}$/)) {
+      customer = await Customer.findById(customerId);
+    }
+    if (!customer) {
+      customer = await Customer.findOne({ name: { $regex: `^${customerId}$`, $options: 'i' } });
+    }
     if (!customer) {
       throw new Error('ग्राहक नहीं मिला');
     }
 
     // Fetch all orders
-    const ordersQuery = { customerId };
-    if (resolvedOwnerId) ordersQuery.ownerId = resolvedOwnerId;
-    const orders = await Entry.find(ordersQuery)
+    const orders = await Entry.find({
+      $or: [
+        { customerId: customer._id },
+        { customerName: customer.name },
+      ],
+    })
       .sort({ createdAt: -1 })
       .limit(50);
 
@@ -120,67 +125,69 @@ class CustomerService {
    * 4. Get Dedicated Customer Dashboard (ग्राहक डैशबोर्ड व पिछला पूरा रिकॉर्ड)
    */
   static async getCustomerDashboard(ownerId, customerId) {
-    const resolvedOwnerId = await CustomerService.resolveOwnerId(ownerId);
     let customer = null;
-    const baseQuery = resolvedOwnerId ? { ownerId: resolvedOwnerId } : {};
 
     // Check if customerId is a valid ObjectId or try finding by ID / Name
     if (typeof customerId === 'string' && customerId.match(/^[0-9a-fA-F]{24}$/)) {
-      customer = await Customer.findOne({ _id: customerId, ...baseQuery });
+      customer = await Customer.findById(customerId);
     }
     if (!customer) {
       customer = await Customer.findOne({
-        ...baseQuery,
         name: { $regex: `^${customerId}$`, $options: 'i' },
       });
     }
 
     if (!customer) {
-      // Empty zero-state fallback customer (no fake dummy numbers)
-      return {
-        customer: {
-          id: customerId,
-          name: customerId,
-          village: '',
-          phone: '',
-          pendingBalance: 0,
-          totalWeightMilledKg: 0,
-          totalBilledAmount: 0,
-          totalPaidAmount: 0,
-          totalOrdersCount: 0,
-        },
-        financialSummary: {
-          pendingBalance: 0,
-          status: 'साफ',
-          totalBilled: 0,
-          totalPaid: 0,
-          totalWeightMilledKg: 0,
-          totalOrdersCount: 0,
-        },
-        history: [],
-      };
+      // Check if entry exists with this customerId or customerName
+      const entry = await Entry.findOne({
+        $or: [
+          { customerId: customerId },
+          { customerName: { $regex: `^${customerId}$`, $options: 'i' } },
+        ],
+      });
+      if (entry) {
+        customer = await Customer.findOne({
+          $or: [
+            { _id: entry.customerId },
+            { name: entry.customerName },
+          ],
+        });
+      }
+    }
+
+    if (!customer) {
+      return null;
     }
 
     // Fetch past entries / orders
-    const orderQuery = { customerId: customer._id };
-    if (resolvedOwnerId) orderQuery.ownerId = resolvedOwnerId;
-    const orders = await Entry.find(orderQuery)
+    const orders = await Entry.find({
+      $or: [
+        { customerId: customer._id },
+        { customerName: customer.name },
+      ],
+    })
       .sort({ createdAt: -1 })
       .limit(50);
 
-    const formattedHistory = orders.map((o) => ({
-      id: o._id,
-      date: new Date(o.createdAt).toLocaleDateString('en-GB').replace(/\//g, '-'),
-      tokenNumber: `#${o.tokenNumber || '1'}`,
-      itemLabel: o.itemLabel || 'गेहूं पिसाई',
-      weightKg: o.weightKg || 0,
-      ratePerKg: o.ratePerKg || 3,
-      totalAmount: o.totalAmount || 0,
-      amountPaid: o.amountPaid || 0,
-      pendingAmount: o.pendingAmount || 0,
-      paymentStatus: o.pendingAmount > 0 ? 'बाकी' : 'चुकाया',
-      isDelivered: o.isDelivered || false,
-    }));
+    const isCustomerZeroDebt = (Number(customer.pendingBalance) || 0) <= 0;
+    const formattedHistory = orders.map((o) => {
+      const orderPending = isCustomerZeroDebt ? 0 : (o.pendingAmount || 0);
+      const isPending = !isCustomerZeroDebt && orderPending > 0;
+      return {
+        id: o._id,
+        date: new Date(o.createdAt).toLocaleDateString('en-GB').replace(/\//g, '-'),
+        tokenNumber: `#${o.tokenNumber || '1'}`,
+        itemLabel: o.itemLabel || 'गेहूं पिसाई',
+        weightKg: o.weightKg || 0,
+        ratePerKg: o.ratePerKg || 3,
+        totalAmount: o.totalAmount || 0,
+        amountPaid: isCustomerZeroDebt ? (o.totalAmount || o.amountPaid || 0) : (o.amountPaid || 0),
+        pendingAmount: orderPending,
+        paymentStatus: isPending ? 'बाकी' : 'चुकाया',
+        status: isPending ? 'बाकी' : 'चुकाया',
+        isDelivered: o.isDelivered || false,
+      };
+    });
 
     return {
       customer: {

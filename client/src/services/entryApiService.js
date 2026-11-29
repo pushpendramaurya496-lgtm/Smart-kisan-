@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, resilientApiFetch } from './apiConfig';
 
 const getAuthHeaders = async () => {
   const token = await AsyncStorage.getItem('@chakki_token');
@@ -16,16 +16,11 @@ export const EntryApiService = {
   async createEntry(entryData) {
     try {
       const headers = await getAuthHeaders();
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-      const response = await fetch(`${API_BASE_URL}/entries`, {
+      const response = await resilientApiFetch('/entries', {
         method: 'POST',
         headers,
         body: JSON.stringify(entryData),
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
+      }, 3500);
 
       const json = await response.json();
       if (!response.ok) {
@@ -76,15 +71,10 @@ export const EntryApiService = {
       if (village) queryParams.append('village', village);
       if (token) queryParams.append('token', token);
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-      const response = await fetch(`${API_BASE_URL}/entries/pickup-search?${queryParams.toString()}`, {
+      const response = await resilientApiFetch(`/entries/pickup-search?${queryParams.toString()}`, {
         method: 'GET',
         headers,
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
+      }, 3500);
 
       const json = await response.json();
       if (!response.ok) {
@@ -103,16 +93,11 @@ export const EntryApiService = {
   async deliverEntry(entryId, { amountPaid, paymentMethod = 'CASH', notes = '' }) {
     try {
       const headers = await getAuthHeaders();
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-      const response = await fetch(`${API_BASE_URL}/entries/${entryId}/deliver`, {
+      const response = await resilientApiFetch(`/entries/${entryId}/deliver`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ amountPaid, paymentMethod, notes }),
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
+      }, 3500);
 
       const json = await response.json();
       if (!response.ok) {
@@ -134,16 +119,11 @@ export const EntryApiService = {
   async payDebt(customerId, { amountPaid, paymentMethod = 'CASH', notes = '' }) {
     try {
       const headers = await getAuthHeaders();
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-      const response = await fetch(`${API_BASE_URL}/customers/${customerId}/pay-debt`, {
+      const response = await resilientApiFetch(`/customers/${customerId}/pay-debt`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ amountPaid, paymentMethod, notes }),
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
+      }, 3500);
 
       const json = await response.json();
       if (!response.ok) {

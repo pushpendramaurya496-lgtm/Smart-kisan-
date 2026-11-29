@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, resilientApiFetch } from './apiConfig';
 import { StorageService } from './storageService';
 
 const getAuthHeaders = async () => {
@@ -17,19 +17,18 @@ export const CustomerApiService = {
   async getCustomerDashboard(customerId, customerFallback = null) {
     try {
       const headers = await getAuthHeaders();
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-      const response = await fetch(`${API_BASE_URL}/customers/${customerId}/dashboard`, {
+      const response = await resilientApiFetch(`/customers/${customerId}/dashboard`, {
         method: 'GET',
         headers,
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
+      }, 3500);
 
       const json = await response.json();
       if (response.ok && json.data) {
-        return json.data;
+        const bCust = json.data.customer;
+        const isPlaceholder = !bCust || !bCust.name || bCust.name.startsWith('cust_') || bCust.name.startsWith('entry_') || bCust.name === customerId;
+        if (!isPlaceholder && json.data.history && json.data.history.length > 0) {
+          return json.data;
+        }
       }
     } catch (err) {
       console.warn('[CustomerApiService] Using resilient local dashboard calculation:', err.message);
@@ -38,33 +37,49 @@ export const CustomerApiService = {
     // Local fallback calculation strictly from real saved customer records
     const customers = await StorageService.getCustomers();
     const targetIdStr = String(customerId || customerFallback?.id || customerFallback?.customerId || '').toLowerCase();
-    const targetNameStr = String(customerFallback?.name || customerId || '').trim().toLowerCase();
+    const targetNameStr = String(customerFallback?.name || customerFallback?.customerName || '').trim().toLowerCase();
 
     let found = customers.find((c) => {
       const cId = String(c.id || c._id || c.customerId || '').toLowerCase();
       const cName = String(c.name || c.customerName || '').trim().toLowerCase();
-      return (targetIdStr && cId === targetIdStr) || (targetNameStr && cName === targetNameStr);
+      return (targetIdStr && cId === targetIdStr) || (targetNameStr && cName && cName === targetNameStr);
     });
 
     if (!found && customerFallback) {
       found = customerFallback;
+    } else if (found && customerFallback) {
+      found = {
+        ...customerFallback,
+        ...found,
+        name: (!found.name || found.name.startsWith('cust_')) ? customerFallback.name : found.name,
+        village: found.village || customerFallback.village || '',
+        phone: found.phone || customerFallback.phone || '',
+        history: (found.history && found.history.length > 0) ? found.history : (customerFallback.history || []),
+      };
     }
 
     const pending = Math.round((Number(found?.pendingBalance !== undefined ? found?.pendingBalance : found?.pending) || 0) * 100) / 100;
 
-    const history = (found?.history || []).map((h, i) => ({
-      id: h.id || `h_${i}`,
-      date: h.date || '',
-      tokenNumber: h.tokenNumber || `#${i + 1}`,
-      itemLabel: h.item || h.itemLabel || 'पिसाई',
-      weightKg: Math.round((Number(h.weight || h.weightKg) || 0) * 100) / 100,
-      ratePerKg: Number(h.rate || h.ratePerKg) || 0,
-      totalAmount: Math.round((Number(h.total || h.totalAmount) || 0) * 100) / 100,
-      amountPaid: h.status === 'चुकाया' || h.paymentStatus === 'PAID' ? Math.round((Number(h.total) || 0) * 100) / 100 : Math.round((Number(h.amountPaid) || 0) * 100) / 100,
-      pendingAmount: h.status === 'चुकाया' || h.paymentStatus === 'PAID' ? 0 : Math.round((Number(h.pending || h.pendingAmount) || 0) * 100) / 100,
-      paymentStatus: h.status || h.paymentStatus || (pending > 0 ? 'बाकी' : 'चुकाया'),
-      isDelivered: h.isDelivered !== undefined ? h.isDelivered : true,
-    }));
+    const history = (found?.history || []).map((h, i) => {
+      const isSettled = pending <= 0 || h.status === 'चुकाया' || h.paymentStatus === 'PAID' || h.paymentStatus === 'चुकाया';
+      const hTotal = Math.round((Number(h.total || h.totalAmount) || 0) * 100) / 100;
+      const hPending = isSettled ? 0 : Math.round((Number(h.pending || h.pendingAmount) || 0) * 100) / 100;
+      const hPaid = isSettled ? (hTotal || Math.round((Number(h.amountPaid) || 0) * 100) / 100) : Math.round((Number(h.amountPaid) || 0) * 100) / 100;
+      return {
+        id: h.id || `h_${i}`,
+        date: h.date || '',
+        tokenNumber: h.tokenNumber || `#${i + 1}`,
+        itemLabel: h.item || h.itemLabel || 'पिसाई',
+        weightKg: Math.round((Number(h.weight || h.weightKg) || 0) * 100) / 100,
+        ratePerKg: Number(h.rate || h.ratePerKg) || 0,
+        totalAmount: hTotal,
+        amountPaid: hPaid,
+        pendingAmount: hPending,
+        paymentStatus: hPending > 0 ? 'बाकी' : 'चुकाया',
+        status: hPending > 0 ? 'बाकी' : 'चुकाया',
+        isDelivered: h.isDelivered !== undefined ? h.isDelivered : true,
+      };
+    });
 
     let totalWeight = Math.round(history.reduce((sum, h) => sum + (Number(h.weightKg) || 0), 0) * 100) / 100;
     let totalBilled = Math.round(history.reduce((sum, h) => sum + (Number(h.totalAmount) || 0), 0) * 100) / 100;
@@ -73,7 +88,7 @@ export const CustomerApiService = {
 
     // Resilient fallback when customer has newly arrived or history array wasn't populated yet
     if (totalOrdersCount === 0 || totalBilled === 0) {
-      const fallbackWt = Number(found?.totalWeightMilledKg || found?.weightKg || parseFloat(found?.weight) || 35);
+      const fallbackWt = Number(found?.totalWeightMilledKg || found?.weightKg || parseFloat(found?.weight) || 0);
       const fallbackPending = Number(found?.pendingBalance !== undefined ? found?.pendingBalance : found?.pending || 0);
       const fallbackPaid = Number(found?.paidAmount || found?.paid || found?.totalPaid || 0);
       const fallbackBill = Number(found?.totalBilled || found?.totalBill || found?.totalAmount || (fallbackPending + fallbackPaid));
@@ -196,16 +211,11 @@ export const CustomerApiService = {
   async recordDebtPayment(customerId, { amountPaid, paymentMethod = 'CASH', notes = '' }) {
     try {
       const headers = await getAuthHeaders();
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
-
-      const response = await fetch(`${API_BASE_URL}/customers/${customerId}/pay-debt`, {
+      const response = await resilientApiFetch(`/customers/${customerId}/pay-debt`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ amountPaid, paymentMethod, notes }),
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
+      }, 3500);
 
       const json = await response.json();
       if (response.ok && json.data) {

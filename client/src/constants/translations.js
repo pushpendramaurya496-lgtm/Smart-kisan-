@@ -26,8 +26,10 @@ export const translations = {
     oilSub: 'पिराई',
     masalaTitle: 'हल्दी /',
     masalaSub: 'मसाला',
-    stockTitle: 'स्टॉक',
-    stockSub: 'मैनेजमेंट',
+    stockTitle: 'दर्रा',
+    stockSub: 'पिसाई',
+    darraTitle: 'दर्रा',
+    darraSub: 'पिसाई',
     whatsappTitle: 'WhatsApp',
     whatsappSub: 'AI Agent',
     reportsTitle: 'रिपोर्ट्स',
@@ -240,6 +242,41 @@ export const translations = {
     aboutOperatorRow: '• संचालक:',
     aboutBackendRow: '• बैकएंड: Node.js Express & MongoDB',
     aboutMadeInIndia: '• भारत में निर्मित 🇮🇳',
+
+    // Delivery History Screen
+    deliveryHistoryTitle: 'डिलीवरी हिस्ट्री',
+    deliveryHistorySub: 'सामान ले जा चुके ग्राहकों का रिकॉर्ड',
+    deliveryTotalCard: 'कुल डिलीवरी',
+    customersCountSuffix: 'ग्राहक',
+    deliverySearchPlaceholder: 'नाम या गाँव से खोजें...',
+    deliveryRecordsHeading: 'डिलीवरी रिकॉर्ड',
+    recentlyTakenBadge: '⚡ हाल ही में ले गए',
+    noDeliveryRecords: 'कोई डिलीवरी रिकॉर्ड नहीं मिला',
+    noDeliverySub: 'इस समयावधि में किसी ग्राहक को सामान सुपुर्द नहीं किया गया।',
+    statusDelivered: 'ले जा चुके',
+    labelPaidSuffix: '(जमा)',
+    labelDueSuffix: '(बाकी)',
+
+    // Common Dashboard Terms
+    dashboardTotalCustomers: 'कुल ग्राहक',
+    dashboardTotalMilling: 'कुल पिसाई',
+    dashboardCashReceived: 'नकद प्राप्त',
+    dashboardOnlineReceived: 'ऑनलाइन प्राप्त',
+    dashboardPendingBalance: 'बकाया पैसा',
+    dashboardTotalEarnings: 'कुल कमाई',
+    dashboardTotalVisits: 'कुल पिसाई फेरे',
+    dashboardTotalBill: 'कुल पिसाई बिल',
+    dashboardTotalWeight: 'कुल पिसाई वजन',
+    dashboardTotalPaid: 'कुल जमा रकम',
+    dashboardVisitedSuffix: 'बार आए',
+    dashboardRecordSuffix: 'रिकॉर्ड',
+    dashboardTokenPrefix: 'टोकन #',
+    dashboardViewReceipt: 'रसीद देखें →',
+    dashboardCall: 'कॉल करें',
+    dashboardWhatsapp: 'WhatsApp हिसाब',
+    dashboardClearedStatus: 'खाता चुकता',
+    dashboardPendingStatus: 'उधार बाकी',
+    dashboardPayArrears: '₹ बकाया जमा करें',
   },
   en: {
     // Top Header
@@ -268,8 +305,10 @@ export const translations = {
     oilSub: 'Pressing',
     masalaTitle: 'Spices /',
     masalaSub: 'Grinding',
-    stockTitle: 'Stock',
-    stockSub: 'Management',
+    stockTitle: 'Darra',
+    stockSub: 'Pisai',
+    darraTitle: 'Darra',
+    darraSub: 'Pisai',
     whatsappTitle: 'WhatsApp',
     whatsappSub: 'AI Agent',
     reportsTitle: 'Reports',
@@ -482,5 +521,86 @@ export const translations = {
     aboutOperatorRow: '• Operator:',
     aboutBackendRow: '• Backend: Node.js Express & MongoDB',
     aboutMadeInIndia: '• Made in India 🇮🇳',
+
+    // Delivery History Screen
+    deliveryHistoryTitle: 'Delivery History',
+    deliveryHistorySub: 'Record of delivered goods & items',
+    deliveryTotalCard: 'Total Deliveries',
+    customersCountSuffix: 'Customers',
+    deliverySearchPlaceholder: 'Search by name or village...',
+    deliveryRecordsHeading: 'Delivery Records',
+    recentlyTakenBadge: '⚡ Recently Delivered',
+    noDeliveryRecords: 'No delivery records found',
+    noDeliverySub: 'No items have been delivered to any customer in this period.',
+    statusDelivered: 'Delivered',
+    labelPaidSuffix: '(Paid)',
+    labelDueSuffix: '(Due)',
+
+    // Common Dashboard Terms
+    dashboardTotalCustomers: 'Total Customers',
+    dashboardTotalMilling: 'Total Milling',
+    dashboardCashReceived: 'Cash Received',
+    dashboardOnlineReceived: 'Online Received',
+    dashboardPendingBalance: 'Pending Balance',
+    dashboardTotalEarnings: 'Total Earnings',
+    dashboardTotalVisits: 'Total Visits',
+    dashboardTotalBill: 'Total Milling Bill',
+    dashboardTotalWeight: 'Total Milling Weight',
+    dashboardTotalPaid: 'Total Paid',
+    dashboardVisitedSuffix: 'Visits',
+    dashboardRecordSuffix: 'Records',
+    dashboardTokenPrefix: 'Token #',
+    dashboardViewReceipt: 'View Receipt →',
+    dashboardCall: 'Call',
+    dashboardWhatsapp: 'WhatsApp Khata',
+    dashboardClearedStatus: 'Account Cleared',
+    dashboardPendingStatus: 'Due Remaining',
+    dashboardPayArrears: '₹ Pay Pending Dues',
   },
+};
+
+/**
+ * Universal Item Name Localizer
+ */
+export const localizeItemName = (name, lang = 'hi') => {
+  if (lang !== 'en' || !name) return name || '';
+  const str = String(name).trim();
+  const map = {
+    'गेहूं पिसाई': 'Wheat Milling',
+    'गेहूं (पिसाई)': 'Wheat Milling',
+    'गेहूं (आटा पिसाई)': 'Wheat Flour Milling',
+    'गेहूं आटा पिसाई': 'Wheat Flour Milling',
+    'गेहूं आटा': 'Wheat Flour',
+    'गेहूं': 'Wheat',
+    'चना बेसन': 'Gram Flour (Besan)',
+    'मटर बेसन': 'Pea Flour (Besan)',
+    'चावल पिसाई': 'Rice Milling',
+    'दर्रा पिसाई': 'Darra Milling',
+    'दर्रा': 'Darra',
+    'धनिया पिसाई': 'Coriander Grinding',
+    'हल्दी पिसाई': 'Turmeric Grinding',
+    'हल्दी / मसाला': 'Turmeric / Spices',
+    'हल्दी /': 'Turmeric /',
+    'मसाला': 'Spices',
+    'सरसों (तेल पिराई)': 'Mustard Oil Pressing',
+    'सरसों तेल': 'Mustard Oil',
+    'तेल पिराई': 'Oil Pressing',
+    'अन्य पिसाई': 'Other Milling',
+    'पिसाई': 'Milling',
+  };
+  return map[str] || str;
+};
+
+/**
+ * Universal Time & Date Label Localizer
+ */
+export const localizeTimeStr = (timeStr, lang = 'hi') => {
+  if (!timeStr || lang !== 'en') return timeStr || '';
+  return String(timeStr)
+    .replace(/आज/g, 'Today')
+    .replace(/कल/g, 'Yesterday')
+    .replace(/सुबह/g, 'Morning')
+    .replace(/दोपहर/g, 'Afternoon')
+    .replace(/शाम/g, 'Evening')
+    .replace(/रात/g, 'Night');
 };

@@ -16,6 +16,7 @@ const serviceWheatImg = require('../../../assets/icons/kisan_service_wheat.png')
 const serviceOilImg = require('../../../assets/icons/kisan_service_oil.png');
 const serviceSpicesImg = require('../../../assets/icons/kisan_service_spices.png');
 const serviceStockImg = require('../../../assets/icons/kisan_service_stock.png');
+const serviceDarraImg = require('../../../assets/milling/icon_milling_darra.png');
 const serviceWhatsappImg = require('../../../assets/icons/kisan_service_whatsapp.png');
 const servicePrinterImg = require('../../../assets/icons/kisan_service_printer.png');
 
@@ -134,6 +135,11 @@ export const TileStockIcon = ({ size = 54 }) => (
 );
 export const BoxIllustration = TileStockIcon;
 
+export const TileDarraIcon = ({ size = 54 }) => (
+  <Image source={serviceDarraImg} style={{ width: size, height: size }} resizeMode="contain" />
+);
+export const DarraIllustration = TileDarraIcon;
+
 export const TileWhatsappIcon = ({ size = 54 }) => (
   <Image source={serviceWhatsappImg} style={{ width: size, height: size }} resizeMode="contain" />
 );
@@ -201,6 +207,8 @@ export default {
   TileOilIcon,
   TileMasalaIcon,
   TileStockIcon,
+  TileDarraIcon,
+  DarraIllustration,
   TileWhatsappIcon,
   TileReportsIcon,
   OilDropIllustration,

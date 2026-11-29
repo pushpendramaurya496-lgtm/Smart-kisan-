@@ -45,7 +45,7 @@ const PRESET_AVATARS = [
 ];
 
 export const ProfileScreen = ({ navigation }) => {
-  const { currentUser, updateUserProfile, rates, language, t } = useChakki();
+  const { currentUser, updateUserProfile, logoutUser, rates, language, t } = useChakki();
   const insets = useSafeAreaInsets();
 
   const [isEditingModal, setIsEditingModal] = useState(false);
@@ -302,16 +302,18 @@ export const ProfileScreen = ({ navigation }) => {
   // 5. Logout
   const handleLogout = () => {
     Alert.alert(
-      'लॉगआउट',
-      'क्या आप वाकई अपने खाते से लॉगआउट करना चाहते हैं?',
+      language === 'hi' ? 'लॉगआउट' : 'Logout',
+      language === 'hi' ? 'क्या आप वाकई अपने खाते से लॉगआउट करना चाहते हैं?' : 'Are you sure you want to logout?',
       [
-        { text: 'रद्द करें', style: 'cancel' },
+        { text: language === 'hi' ? 'रद्द करें' : 'Cancel', style: 'cancel' },
         {
-          text: 'लॉगआउट करें',
+          text: language === 'hi' ? 'लॉगआउट करें' : 'Logout',
           style: 'destructive',
           onPress: async () => {
-            await AsyncStorage.removeItem('@chakki_token');
-            navigation.replace('LoginPhone');
+            if (logoutUser) {
+              await logoutUser();
+            }
+            navigation.replace('LanguageSelect');
           },
         },
       ]

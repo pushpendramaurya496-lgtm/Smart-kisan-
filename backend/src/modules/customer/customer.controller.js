@@ -50,6 +50,9 @@ const getCustomerDetail = asyncHandler(async (req, res) => {
  */
 const getCustomerDashboard = asyncHandler(async (req, res) => {
   const result = await CustomerService.getCustomerDashboard(req.user?._id, req.params.id);
+  if (!result) {
+    return ApiResponse.error(res, 404, 'ग्राहक रिकॉर्ड नहीं मिला');
+  }
   return ApiResponse.success(res, 200, result, 'ग्राहक डैशबोर्ड व पिछला रिकॉर्ड लोड हुआ');
 });
 

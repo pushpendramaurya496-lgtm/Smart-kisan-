@@ -6,6 +6,7 @@ import {
   TileWheatIcon,
   TileOilIcon,
   TileMasalaIcon,
+  TileDarraIcon,
   TileStockIcon,
 } from './illustrations/AppIllustrations';
 
@@ -40,11 +41,11 @@ export const ServiceGrid = ({ onTilePress }) => {
       iconBg: '#FEF2F2', // Light Red
     },
     {
-      id: 'stock',
-      type: 'STOCK',
-      IconComponent: TileStockIcon,
-      title: t('stockTitle'),
-      subtitle: t('stockSub'),
+      id: 'darra',
+      type: 'DARRA',
+      IconComponent: TileDarraIcon,
+      title: t('darraTitle') || t('stockTitle'),
+      subtitle: t('darraSub') || t('stockSub'),
       borderColor: '#7C3AED', // Purple
       iconBg: '#FAF5FF', // Light Purple
     },

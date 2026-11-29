@@ -210,61 +210,34 @@ export const PickupDeliveryScreen = ({ navigation }) => {
 
   const loadRealCustomers = useCallback(async () => {
     try {
-      // 0. Load delivered IDs to immediately filter out delivered customers
+      // 0. Load delivered IDs to filter out explicitly delivered orders
       const deliveredList = await StorageService.getDeliveredIds();
       const delSet = new Set((deliveredList || []).map((id) => normalizeString(id)));
       setDeliveredKeys(delSet);
 
-      const autoMigrateToHistory = (c) => {
-        const isPaidFull = (c.pendingBalance !== undefined && Number(c.pendingBalance) <= 0) || c.isPaid;
-        if (isPaidFull) {
-          const sId = String(c.id || c.customerId || c._id || c.name);
-          const wt = Number(c.weightKg || c.totalPisaiKg || 0);
-          const amt = Number(c.totalAmount || c.amountPaid || (wt > 0 ? wt * 3.5 : 0));
-          StorageService.markDelivered(sId, {
-            id: sId,
-            customerId: sId,
-            customerName: c.name || c.customerName || 'ग्राहक',
-            village: c.village || '',
-            phone: c.phone || '',
-            weightKg: wt,
-            itemLabel: c.lastMilledItem || 'गेहूं पिसाई',
-            totalAmount: amt,
-            amountPaid: amt,
-            pendingAmount: 0,
-            isPaid: true,
-            status: 'ले जा चुके',
-            deliveryTimestamp: getCustomerTimestamp(c) || Date.now(),
-            deliveryTimeStr: c.timeStr || getDeliveryTimeStrNow(),
-          });
-        }
-      };
-
       const isDelivered = (c) => {
         if (!c) return true;
-        if (c.isDelivered) return true;
-        // User requirement: "पैसे देने के बाद यहाँ से हट जाये और तुरंत हिस्ट्री में ऐड हो जाये"
-        const isPaidFull = (c.pendingBalance !== undefined && Number(c.pendingBalance) <= 0) || c.isPaid;
-        if (isPaidFull) {
-          autoMigrateToHistory(c);
-          return true;
-        }
+        // 1. Explicitly undelivered customers waiting for pickup must ALWAYS be visible
+        if (c.isDelivered === false) return false;
+        // 2. Customers with pending debt or balance are always visible for settlement & pickup
+        if (Number(c.pendingBalance) > 0 || c.isPending) return false;
+        // 3. If explicitly marked delivered
+        if (c.isDelivered === true) return true;
         const id1 = normalizeString(c.id);
         const id2 = normalizeString(c.customerId);
         const id3 = normalizeString(c._id);
-        const name = normalizeString(c.name || c.customerName);
-        const dKey = getCustomerDedupKey(c);
         return (
           (id1 && delSet.has(id1)) ||
           (id2 && delSet.has(id2)) ||
-          (id3 && delSet.has(id3)) ||
-          (name && delSet.has(name)) ||
-          (dKey && delSet.has(dKey))
+          (id3 && delSet.has(id3))
         );
       };
 
-      // 1. Fetch from backend API
-      const apiData = await DashboardApiService.getCustomers('today');
+      // 1. Fetch from backend API (today and total)
+      let apiData = await DashboardApiService.getCustomers('today').catch(() => null);
+      if (!apiData || !Array.isArray(apiData.customers) || apiData.customers.length === 0) {
+        apiData = await DashboardApiService.getCustomers('total').catch(() => null);
+      }
       const dedupMap = new Map();
 
       if (apiData && Array.isArray(apiData.customers) && apiData.customers.length > 0) {
@@ -305,17 +278,25 @@ export const PickupDeliveryScreen = ({ navigation }) => {
 
       setCustomerList(Array.from(dedupMap.values()));
     } catch (e) {
+      console.warn('loadRealCustomers error:', e);
       const deliveredList = await StorageService.getDeliveredIds();
       const delSet = new Set((deliveredList || []).map((id) => normalizeString(id)));
       setDeliveredKeys(delSet);
       const local = await StorageService.getCustomers();
       const dedupMap = new Map();
       (local || []).forEach((l) => {
-        if (!l || l.isDelivered || (l.pendingBalance !== undefined && Number(l.pendingBalance) <= 0) || l.isPaid) return;
-        const id1 = normalizeString(l.id);
-        const name = normalizeString(l.name || l.customerName);
+        if (!l) return;
+        if (l.isDelivered === false || (Number(l.pendingBalance) > 0 || l.isPending)) {
+          // Keep active customer
+        } else if (l.isDelivered === true) {
+          return;
+        } else {
+          const id1 = normalizeString(l.id);
+          const id2 = normalizeString(l.customerId);
+          const id3 = normalizeString(l._id);
+          if ((id1 && delSet.has(id1)) || (id2 && delSet.has(id2)) || (id3 && delSet.has(id3))) return;
+        }
         const dKey = getCustomerDedupKey(l);
-        if ((id1 && delSet.has(id1)) || (name && delSet.has(name)) || (dKey && delSet.has(dKey))) return;
         if (dKey && !dedupMap.has(dKey)) {
           dedupMap.set(dKey, l);
         }
@@ -351,21 +332,19 @@ export const PickupDeliveryScreen = ({ navigation }) => {
 
     const isCustomerDelivered = (c) => {
       if (!c) return true;
-      if (c.isDelivered) return true;
-      // Per user instruction: "पैसे देने के बाद यहाँ से हट जाये और तुरंत हिस्ट्री में ऐड हो जाये"
-      const isPaidFull = (c.pendingBalance !== undefined && Number(c.pendingBalance) <= 0) || c.isPaid;
-      if (isPaidFull) return true;
+      // 1. Explicitly undelivered customers waiting for pickup must ALWAYS be visible
+      if (c.isDelivered === false) return false;
+      // 2. Customers with pending debt or balance are always visible for settlement & pickup
+      if (Number(c.pendingBalance) > 0 || c.isPending) return false;
+      // 3. If explicitly marked delivered
+      if (c.isDelivered === true) return true;
       const id1 = normalizeString(c.id);
       const id2 = normalizeString(c.customerId);
       const id3 = normalizeString(c._id);
-      const name = normalizeString(c.name || c.customerName);
-      const dKey = getCustomerDedupKey(c);
       return (
         (id1 && deliveredKeys.has(id1)) ||
         (id2 && deliveredKeys.has(id2)) ||
-        (id3 && deliveredKeys.has(id3)) ||
-        (name && deliveredKeys.has(name)) ||
-        (dKey && deliveredKeys.has(dKey))
+        (id3 && deliveredKeys.has(id3))
       );
     };
 
@@ -502,7 +481,7 @@ export const PickupDeliveryScreen = ({ navigation }) => {
   // Navigation handlers for BottomDock
   const handleTabPress = (tabId) => {
     if (tabId === 'home') navigation.navigate('Home');
-    else if (tabId === 'khata') navigation.navigate('GrahakKhata');
+    else if (tabId === 'khata') navigation.navigate('TotalCustomer');
     else if (tabId === 'bill') navigation.navigate('BillPrint', { customerId: 'c1' });
     else if (tabId === 'history') navigation.navigate('DeliveryHistory');
     else if (tabId === 'settings') navigation.navigate('Settings');
@@ -1184,7 +1163,7 @@ export const PickupDeliveryScreen = ({ navigation }) => {
               <Text style={styles.successEmoji}>🎉</Text>
               <Text style={styles.successTitle}>डिलिवरी सफल!</Text>
               <Text style={styles.successSubtitle}>
-                {deliverySuccessModal.name} को {deliverySuccessModal.weightKg || 25} kg माल सफलतापूर्वक सौंप दिया गया है।
+                {deliverySuccessModal.name} को {deliverySuccessModal.weightKg ? `${deliverySuccessModal.weightKg} kg ` : ''}माल सफलतापूर्वक सौंप दिया गया है।
               </Text>
               <View style={styles.successButtonsRow}>
                 <TouchableOpacity

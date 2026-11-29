@@ -5,7 +5,7 @@ const KEYS = {
   ORDERS: '@chakki_orders',
   RATES: '@chakki_rates',
   DAILY_STATS: '@chakki_daily_stats',
-  DELIVERED_IDS: '@chakki_delivered_ids_v1',
+  DELIVERED_IDS: '@chakki_delivered_ids_v2',
   DELIVERED_RECORDS: '@chakki_delivered_records_v1',
 };
 
@@ -77,10 +77,29 @@ export const StorageService = {
    */
   async getDeliveredIds() {
     try {
+      // Clean up corrupted legacy v1 delivered ids where all customers were auto-marked
+      await AsyncStorage.removeItem('@chakki_delivered_ids_v1').catch(() => {});
+
       const data = await AsyncStorage.getItem(KEYS.DELIVERED_IDS);
       return data ? JSON.parse(data) : [];
     } catch {
       return [];
+    }
+  },
+
+  /**
+   * Unmark a customer or order so they appear back in pickup screen
+   */
+  async unmarkDelivered(...keys) {
+    try {
+      const flat = keys.filter(Boolean).map((k) => String(k).trim().toLowerCase());
+      if (flat.length === 0) return;
+      const ids = await this.getDeliveredIds();
+      const removeSet = new Set(flat);
+      const updated = ids.filter((id) => !removeSet.has(String(id).trim().toLowerCase()));
+      await AsyncStorage.setItem(KEYS.DELIVERED_IDS, JSON.stringify(updated));
+    } catch (err) {
+      console.warn('Storage unmarkDelivered error:', err);
     }
   },
 
@@ -92,9 +111,7 @@ export const StorageService = {
       if (!idOrKey) return;
       const ids = await this.getDeliveredIds();
       const sKey = String(idOrKey);
-      const nameKey = record?.customerName ? String(record.customerName).trim().toLowerCase() : '';
       if (!ids.includes(sKey)) ids.push(sKey);
-      if (nameKey && !ids.includes(nameKey)) ids.push(nameKey);
       await AsyncStorage.setItem(KEYS.DELIVERED_IDS, JSON.stringify(ids));
 
       if (record) {

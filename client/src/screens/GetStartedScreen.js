@@ -10,6 +10,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
+import { useChakki } from '../context/ChakkiContext';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -19,15 +20,24 @@ const splashBg = require('../../assets/images/chakki_splash_screen_hd.jpg');
 export const GetStartedScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const bottomSafe = Math.max(insets.bottom || 0, Platform.OS === 'android' ? 12 : 20);
+  const { currentUser } = useChakki();
 
   const handleGetStarted = () => {
-    // 1. Immediate navigation to Language Selection screen
-    navigation.navigate('LanguageSelect');
-
-    // 2. Non-blocking haptic feedback
+    // Haptic feedback
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } catch (e) {}
+
+    // If user is already logged in → go directly to Home (no need to login again)
+    // If new user or logged out → go to LanguageSelect
+    const isLoggedIn = Boolean(
+      currentUser && (currentUser.phone || currentUser._id || currentUser.id || currentUser.profile?.ownerName)
+    );
+    if (isLoggedIn) {
+      navigation.replace('Home');
+    } else {
+      navigation.navigate('LanguageSelect');
+    }
   };
 
   const handleFeaturePress = (feature) => {
@@ -35,14 +45,30 @@ export const GetStartedScreen = ({ navigation }) => {
       Haptics.selectionAsync();
     } catch (e) {}
 
+    const isLoggedIn = Boolean(
+      currentUser && (currentUser.phone || currentUser._id || currentUser.id || currentUser.profile?.ownerName)
+    );
+
     if (feature === 'voice') {
-      navigation.navigate('VoiceAssistant');
+      if (isLoggedIn) {
+        navigation.navigate('VoiceAssistant');
+      } else {
+        navigation.navigate('LanguageSelect');
+      }
     } else if (feature === 'khata') {
-      navigation.navigate('GrahakKhata');
+      if (isLoggedIn) {
+        navigation.navigate('GrahakKhata');
+      } else {
+        navigation.navigate('LanguageSelect');
+      }
     } else if (feature === 'whatsapp') {
-      navigation.navigate('BillPrint', { customerId: 'c1' });
+      if (isLoggedIn) {
+        navigation.navigate('BillPrint', { customerId: 'c1' });
+      } else {
+        navigation.navigate('LanguageSelect');
+      }
     } else {
-      navigation.navigate('Home');
+      handleGetStarted();
     }
   };
 

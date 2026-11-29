@@ -23,6 +23,7 @@ import { CustomerApiService } from '../services/customerApiService';
 import { ChakkiCalendarModal } from '../components/ChakkiCalendarModal';
 import { useChakki } from '../context/ChakkiContext';
 import { getCustomerTimestamp, formatArrivalTime } from '../utils/customerTimestampHelper';
+import { localizeItemName, localizeTimeStr } from '../constants/translations';
 
 const { width } = Dimensions.get('window');
 
@@ -91,7 +92,8 @@ const MicrophoneGreenIcon = () => (
 export const PendingBalanceDashboardScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const topSafePadding = Math.max(insets.top || 0, 42);
-  const { stats, customers: contextCustomers, recordCustomerPayment, refreshStats } = useChakki();
+  const { stats, customers: contextCustomers, recordCustomerPayment, refreshStats, t, language } = useChakki();
+  const isEnglish = language === 'en';
 
   const [customerList, setCustomerList] = useState([]);
   const [summaryStats, setSummaryStats] = useState({
@@ -148,62 +150,63 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
   };
 
   // Resilient debtor list:
-  // When API data is available, customerList from the backend is the authoritative list.
-  // When offline / API data not yet loaded, fallback to context customers with pending balance > 0.
+  // Always merge server debtors with any newly added / updated context customers
+  // so newly entered debts appear immediately and are never dropped!
   const map = new Map();
 
-  if (hasApiData && customerList && customerList.length > 0) {
-    // 1. Authoritative API debtors from server
-    customerList.forEach((c) => {
-      const key = getCustomerDedupKey(c);
-      const pend = Number(c.pending || c.pendingBalance || 0);
-      if (pend <= 0) return;
-      const wt = Number(c.weightKg || parseFloat(c.weight) || 40);
-      const pd = Number(c.paid || c.amountPaid || 0);
-      const tot = Number(c.totalBill || c.totalAmount || (pend + pd));
-      const ts = getCustomerTimestamp(c);
-      const timeStr = formatArrivalTime(c) || c.dateLabel || 'आज';
+  // 1. Authoritative API debtors from server
+  (customerList || []).forEach((c) => {
+    const key = getCustomerDedupKey(c);
+    const pend = Number(c.pending || c.pendingBalance || 0);
+    if (pend <= 0) return;
+    const wt = Number(c.weightKg || (c.weight ? parseFloat(c.weight) : 0) || c.totalWeightMilledKg || 0);
+    const pd = Number(c.paid || c.amountPaid || 0);
+    const tot = Number(c.totalBill || c.totalAmount || (pend + pd));
+    const ts = getCustomerTimestamp(c);
+    const timeStr = formatArrivalTime(c) || c.dateLabel || 'आज';
 
-      map.set(key, {
-        ...c,
-        id: c.id || c.customerId || c._id,
-        customerId: c.id || c.customerId || c._id,
-        name: c.name || c.customerName,
-        village: c.village || 'ग्राम',
-        phone: c.phone || '',
-        category: c.category || c.itemLabel || 'गेहूं पिसाई',
-        weight: c.weight || `${formatCleanNum(wt)} KG`,
-        weightKg: wt,
-        dateLabel: timeStr,
-        periodKey: c.periodKey || 'today',
-        totalBill: formatCleanNum(tot),
-        paid: pd,
-        pending: pend,
-        totalOrdersCount: c.totalOrdersCount || 1,
-        timestamp: ts,
-        orderIndex: ts,
-      });
+    map.set(key, {
+      ...c,
+      id: c.id || c.customerId || c._id,
+      customerId: c.id || c.customerId || c._id,
+      name: c.name || c.customerName,
+      village: c.village || 'ग्राम',
+      phone: c.phone || '',
+      category: c.category || c.itemLabel || 'गेहूं पिसाई',
+      weight: c.weight || (wt > 0 ? `${formatCleanNum(wt)} KG` : ''),
+      weightKg: wt,
+      dateLabel: timeStr,
+      periodKey: c.periodKey || 'today',
+      totalBill: formatCleanNum(tot),
+      paid: pd,
+      pending: pend,
+      totalOrdersCount: c.totalOrdersCount || 1,
+      timestamp: ts,
+      orderIndex: ts,
     });
-  } else {
-    // 2. Offline fallback: Live context customers with pending balance
-    (contextCustomers || [])
-      .filter((c) => (c.pendingBalance || 0) > 0)
-      .forEach((c) => {
-        const key = getCustomerDedupKey(c);
-        const wt = Number(c.totalPisaiKg || c.weightKg || 40);
-        const pend = Number(c.pendingBalance) || 0;
-        const pd = Number(c.paidAmount || c.paid || 0);
-        const tot = Number(c.totalBill || (pend + pd));
-        const ts = getCustomerTimestamp(c);
-        const timeStr = formatArrivalTime(c) || 'आज';
+  });
 
+  // 2. Always merge / overlay context customers with pending balance > 0
+  (contextCustomers || [])
+    .filter((c) => (Number(c.pendingBalance) || 0) > 0)
+    .forEach((c) => {
+      const key = getCustomerDedupKey(c);
+      const wt = Number(c.totalPisaiKg || c.weightKg || (c.history && (c.history[0]?.weightKg || parseFloat(c.history[0]?.weight))) || 0);
+      const pend = Number(c.pendingBalance) || 0;
+      const pd = Number(c.paidAmount || c.paid || 0);
+      const tot = Number(c.totalBill || (pend + pd));
+      const ts = getCustomerTimestamp(c);
+      const timeStr = formatArrivalTime(c) || 'आज';
+
+      const existing = map.get(key);
+      if (!existing) {
         map.set(key, {
-          id: c.id || c._id,
-          customerId: c.id || c._id,
+          id: c.id || c.customerId || c._id || `cust_${Date.now()}`,
+          customerId: c.customerId || c.id || c._id,
           name: c.name || c.customerName,
           village: c.village || 'ग्राम',
           phone: c.phone || '',
-          category: c.lastItemMilled || 'गेहूं पिसाई',
+          category: c.lastItemMilled || c.category || 'गेहूं पिसाई',
           weight: `${formatCleanNum(wt)} KG`,
           weightKg: wt,
           dateLabel: timeStr,
@@ -216,8 +219,14 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
           timestamp: ts,
           orderIndex: ts,
         });
-      });
-  }
+      } else {
+        if (pend > existing.pending) {
+          existing.pending = pend;
+          existing.totalBill = formatCleanNum(tot);
+          existing.paid = pd;
+        }
+      }
+    });
 
   const effectiveCustomerList = Array.from(map.values());
 
@@ -228,25 +237,18 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
     if (timeA && timeB && timeA !== timeB) return timeB - timeA;
     return (b.orderIndex || 0) - (a.orderIndex || 0);
   });
-  const dynamicPendingSum = effectiveCustomerList.reduce((acc, curr) => acc + (Number(curr.pending) || 0), 0);
+  const dynamicPendingSum = Math.round(effectiveCustomerList.reduce((acc, curr) => acc + (Number(curr.pending) || 0), 0) * 100) / 100;
 
-  // Calculations for Summary Cards:
-  // When API data or stats is available, strictly use it so it matches HomeScreen 100%!
-  const totalPendingAmount = hasApiData
-    ? Number(summaryStats.totalPendingAmount) || 0
-    : (stats?.pendingDebt !== undefined ? Number(stats.pendingDebt) : dynamicPendingSum);
+  // Real Pending Metrics:
+  // If there are no customers with pending debt, pending balance is strictly 0 (no stale phantom numbers)!
+  const totalPendingAmount = effectiveCustomerList.length > 0 ? dynamicPendingSum : 0;
+  const totalPendingCustomers = effectiveCustomerList.length;
 
-  const totalPendingCustomers = hasApiData
-    ? Number(summaryStats.totalPendingCustomers) || 0
-    : effectiveCustomerList.length;
-
-  const todayPendingAmount = hasApiData
-    ? Number(summaryStats.todayPendingAmount) || 0
-    : dynamicPendingSum;
-
-  const todayPendingCustomers = hasApiData
-    ? Number(summaryStats.todayPendingCustomers) || 0
-    : effectiveCustomerList.length;
+  const todayList = effectiveCustomerList.filter(c => c.periodKey === 'today');
+  const todayPendingAmount = todayList.length > 0
+    ? Math.round(todayList.reduce((acc, curr) => acc + (Number(curr.pending) || 0), 0) * 100) / 100
+    : 0;
+  const todayPendingCustomers = todayList.length;
 
   // Filtered customer list
   const filteredCustomers = effectiveCustomerList.filter((item) => {
@@ -297,6 +299,7 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
         paid: Number(cust.paid) || 0,
         totalPaid: Number(cust.paid) || 0,
         totalOrdersCount: cust.totalOrdersCount || 1,
+        history: cust.history || [],
       },
     });
   };
@@ -415,8 +418,8 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
 
           {/* Center: Title & Subtitle */}
           <View style={styles.headerCenter}>
-            <Text style={styles.headerMainTitle}>बाकी हिसाब</Text>
-            <Text style={styles.headerSubtitle}>उधार और बाकी पैसों का पूरा विवरण</Text>
+            <Text style={styles.headerMainTitle}>{isEnglish ? 'Pending Balance' : 'बाकी हिसाब'}</Text>
+            <Text style={styles.headerSubtitle}>{isEnglish ? 'Credit & Outstanding Details' : 'उधार और बाकी पैसों का पूरा विवरण'}</Text>
           </View>
 
           {/* Right: Calendar Icon inside Light Green Rounded Square */}
@@ -452,23 +455,23 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
           <View style={styles.summaryCardsRow}>
             {/* Card 1: कुल बाकी पैसा */}
             <View style={styles.summaryCard}>
-              <Text style={styles.summaryCardLabel}>कुल बाकी पैसा</Text>
+              <Text style={styles.summaryCardLabel}>{isEnglish ? 'Total Pending Dues' : 'कुल बाकी पैसा'}</Text>
               <Text style={styles.summaryCardAmount}>
                 ₹{totalPendingAmount.toLocaleString('en-IN')}
               </Text>
               <Text style={styles.summaryCardSubtext}>
-                कुल बाकी ग्राहक: {totalPendingCustomers}
+                {isEnglish ? 'Total Debtors:' : 'कुल बाकी ग्राहक:'} {totalPendingCustomers}
               </Text>
             </View>
 
             {/* Card 2: आज का बाकी */}
             <View style={styles.summaryCard}>
-              <Text style={styles.summaryCardLabel}>आज का बाकी</Text>
+              <Text style={styles.summaryCardLabel}>{isEnglish ? "Today's Pending Dues" : 'आज का बाकी'}</Text>
               <Text style={styles.summaryCardAmount}>
                 ₹{todayPendingAmount.toLocaleString('en-IN')}
               </Text>
               <Text style={styles.summaryCardSubtext}>
-                आज के ग्राहक: {todayPendingCustomers}
+                {isEnglish ? "Today's Debtors:" : 'आज के ग्राहक:'} {todayPendingCustomers}
               </Text>
             </View>
           </View>
@@ -478,7 +481,7 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
             <SearchMagnifierIcon />
             <TextInput
               style={styles.searchInput}
-              placeholder="नाम या गाँव से बाकी हिसाब खोजें..."
+              placeholder={isEnglish ? 'Search pending dues by name or village...' : 'नाम या गाँव से बाकी हिसाब खोजें...'}
               placeholderTextColor="#778294"
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -516,7 +519,7 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
                     : styles.filterPillTextInactive,
                 ]}
               >
-                आज (Today)
+                {isEnglish ? 'Today' : 'आज (Today)'}
               </Text>
             </TouchableOpacity>
 
@@ -540,7 +543,7 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
                     : styles.filterPillTextInactive,
                 ]}
               >
-                इस सप्ताह (Week)
+                {isEnglish ? 'This Week' : 'इस सप्ताह (Week)'}
               </Text>
             </TouchableOpacity>
 
@@ -564,7 +567,7 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
                     : styles.filterPillTextInactive,
                 ]}
               >
-                इस महीने (Month)
+                {isEnglish ? 'This Month' : 'इस महीने (Month)'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -572,14 +575,14 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
           {/* ── 5. CUSTOMER LIST SECTION ("ग्राहकों की लिस्ट") ── */}
           <View style={styles.sectionHeadingRow}>
             <View style={styles.verticalGreenBar} />
-            <Text style={styles.sectionHeadingTitle}>ग्राहकों की लिस्ट</Text>
+            <Text style={styles.sectionHeadingTitle}>{isEnglish ? 'Debtors List' : 'ग्राहकों की लिस्ट'}</Text>
           </View>
 
           {/* Customer Cards List */}
           <View style={styles.customerCardsList}>
             {filteredCustomers.length === 0 ? (
               <View style={styles.emptyCardContainer}>
-                <Text style={styles.emptyCardText}>कोई बाकी हिसाब नहीं मिला</Text>
+                <Text style={styles.emptyCardText}>{isEnglish ? 'No pending balance records found' : 'कोई बाकी हिसाब नहीं मिला'}</Text>
               </View>
             ) : (
               filteredCustomers.map((cust) => (
@@ -593,12 +596,12 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
                   <View style={styles.cardHeaderRow}>
                     <Text style={styles.custNameBold}>
                       {cust.name}
-                      <Text style={styles.custVillageText}> · गाँव: {cust.village}</Text>
+                      <Text style={styles.custVillageText}> · {isEnglish ? 'Village:' : 'गाँव:'} {cust.village}</Text>
                     </Text>
 
                     <Text style={styles.custCategoryWeightText}>
-                      {cust.category} · {cust.weight} ·{' '}
-                      <Text style={styles.custDateText}>{cust.dateLabel}</Text>
+                      {localizeItemName(cust.category, language)} · {cust.weight} ·{' '}
+                      <Text style={styles.custDateText}>{localizeTimeStr(cust.dateLabel, language)}</Text>
                       {' ❯'}
                     </Text>
                   </View>
@@ -606,11 +609,11 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
                   {/* Line 2: कुल बिल: ₹... | जमा: ₹... | बाकी: ₹... */}
                   <View style={styles.cardBalanceRow}>
                     <Text style={styles.balanceText}>
-                      कुल बिल: <Text style={styles.balanceVal}>₹{formatCleanNum(cust.totalBill)}</Text>
+                      {isEnglish ? 'Total Bill:' : 'कुल बिल:'} <Text style={styles.balanceVal}>₹{formatCleanNum(cust.totalBill)}</Text>
                       {'  |  '}
-                      जमा: <Text style={styles.balanceVal}>₹{formatCleanNum(cust.paid)}</Text>
+                      {isEnglish ? 'Paid:' : 'जमा:'} <Text style={styles.balanceVal}>₹{formatCleanNum(cust.paid)}</Text>
                       {'  |  '}
-                      बाकी: <Text style={styles.balanceValPending}>₹{formatCleanNum(cust.pending)}</Text>
+                      {isEnglish ? 'Due:' : 'बाकी:'} <Text style={styles.balanceValPending}>₹{formatCleanNum(cust.pending)}</Text>
                     </Text>
                   </View>
 
@@ -625,7 +628,7 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
                       }}
                       style={styles.actionBtnCall}
                     >
-                      <Text style={styles.actionBtnCallText}>कॉल</Text>
+                      <Text style={styles.actionBtnCallText}>{isEnglish ? 'Call' : 'कॉल'}</Text>
                     </TouchableOpacity>
 
                     {/* WhatsApp Button */}
@@ -649,7 +652,7 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
                       }}
                       style={styles.actionBtnCollect}
                     >
-                      <Text style={styles.actionBtnCollectText}>जमा करें</Text>
+                      <Text style={styles.actionBtnCollectText}>{isEnglish ? 'Pay Due' : 'जमा करें'}</Text>
                     </TouchableOpacity>
                   </View>
                 </TouchableOpacity>

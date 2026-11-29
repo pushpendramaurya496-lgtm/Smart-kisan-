@@ -16,7 +16,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BottomDock } from '../components/BottomDock';
 import { ChakkiCalendarModal } from '../components/ChakkiCalendarModal';
 import { API_BASE_URL } from '../services/apiConfig';
+import { DashboardApiService } from '../services/dashboardApiService';
 import { useChakki } from '../context/ChakkiContext';
+import { localizeItemName, localizeTimeStr } from '../constants/translations';
 
 const { width } = Dimensions.get('window');
 
@@ -157,13 +159,25 @@ const CoinsStackIcon = () => (
   </View>
 );
 
-// 12. Grinding Type Icons (Oil, Haldi, Darra, Atta)
+// 12. Complete Milling Categories & Icons
+export const ALL_MILLING_CATEGORIES = [
+  { id: 'darra', name: 'दर्रा पिसाई', type: 'darra', emoji: '🥣' },
+  { id: 'atta', name: 'गेहूं (आटा पिसाई)', type: 'atta', emoji: '🌾' },
+  { id: 'chana_besan', name: 'चना बेसन', type: 'chana_besan', emoji: '🧆' },
+  { id: 'dhaniya', name: 'धनिया पिसाई', type: 'dhaniya', emoji: '🌿' },
+  { id: 'oil', name: 'सरसों (तेल पिराई)', type: 'oil', emoji: '🌻' },
+  { id: 'haldi', name: 'हल्दी / मसाला', type: 'haldi', emoji: '🟡' },
+  { id: 'matar_besan', name: 'मटर बेसन', type: 'matar_besan', emoji: '🟢' },
+  { id: 'makka_aata', name: 'मक्का आटा', type: 'makka_aata', emoji: '🌽' },
+  { id: 'chawal', name: 'चावल पिसाई', type: 'chawal', emoji: '🍚' },
+  { id: 'other', name: 'अन्य पिसाई', type: 'other', emoji: '📦' },
+];
+
 const GrindingTypeIcon = ({ type }) => {
   switch (type) {
     case 'oil':
       return (
         <View style={[iconStyles.grindBadge, { backgroundColor: '#FEF3C7' }]}>
-          {/* Golden oil drop */}
           <View style={iconStyles.oilDropOuter}>
             <View style={iconStyles.oilDropTip} />
             <View style={iconStyles.oilDropBottom} />
@@ -172,9 +186,9 @@ const GrindingTypeIcon = ({ type }) => {
         </View>
       );
     case 'haldi':
+    case 'masala':
       return (
         <View style={[iconStyles.grindBadge, { backgroundColor: '#FEF9C3' }]}>
-          {/* Rustic clay bowl filled with golden turmeric */}
           <View style={iconStyles.haldiBowlOuter}>
             <View style={iconStyles.spicePowderYellow} />
             <View style={iconStyles.clayBowl} />
@@ -184,7 +198,6 @@ const GrindingTypeIcon = ({ type }) => {
     case 'darra':
       return (
         <View style={[iconStyles.grindBadge, { backgroundColor: '#F3E8D0' }]}>
-          {/* Bowl filled with grain / daliya */}
           <View style={iconStyles.haldiBowlOuter}>
             <View style={iconStyles.spicePowderGrain} />
             <View style={iconStyles.clayBowl} />
@@ -192,14 +205,50 @@ const GrindingTypeIcon = ({ type }) => {
         </View>
       );
     case 'atta':
-    default:
+    case 'wheat':
       return (
         <View style={[iconStyles.grindBadge, { backgroundColor: '#F1F5F9' }]}>
-          {/* Bowl filled with pure white wheat flour */}
           <View style={iconStyles.haldiBowlOuter}>
             <View style={iconStyles.spicePowderFlour} />
             <View style={iconStyles.clayBowl} />
           </View>
+        </View>
+      );
+    case 'chana_besan':
+      return (
+        <View style={[iconStyles.grindBadge, { backgroundColor: '#FEF08A' }]}>
+          <Text style={{ fontSize: 16 }}>🧆</Text>
+        </View>
+      );
+    case 'dhaniya':
+      return (
+        <View style={[iconStyles.grindBadge, { backgroundColor: '#DCFCE7' }]}>
+          <Text style={{ fontSize: 16 }}>🌿</Text>
+        </View>
+      );
+    case 'matar_besan':
+      return (
+        <View style={[iconStyles.grindBadge, { backgroundColor: '#E0F2FE' }]}>
+          <Text style={{ fontSize: 16 }}>🟢</Text>
+        </View>
+      );
+    case 'makka_aata':
+      return (
+        <View style={[iconStyles.grindBadge, { backgroundColor: '#FEF9C3' }]}>
+          <Text style={{ fontSize: 16 }}>🌽</Text>
+        </View>
+      );
+    case 'chawal':
+      return (
+        <View style={[iconStyles.grindBadge, { backgroundColor: '#F8FAFC' }]}>
+          <Text style={{ fontSize: 16 }}>🍚</Text>
+        </View>
+      );
+    case 'other':
+    default:
+      return (
+        <View style={[iconStyles.grindBadge, { backgroundColor: '#F1F5F9' }]}>
+          <Text style={{ fontSize: 16 }}>📦</Text>
         </View>
       );
   }
@@ -224,19 +273,31 @@ const EMPTY_DASHBOARD = {
     pending: '₹0',
     total: '₹0',
   },
-  services: [
-    { id: 'oil', name: 'तेल पिराई', customers: '0 ग्राहक', amount: '₹0', type: 'oil' },
-    { id: 'haldi', name: 'हल्दी पिसाई', customers: '0 ग्राहक', amount: '₹0', type: 'haldi' },
-    { id: 'darra', name: 'दर्रा पिसाई', customers: '0 ग्राहक', amount: '₹0', type: 'darra' },
-    { id: 'atta', name: 'आटा पिसाई', customers: '0 ग्राहक', amount: '₹0', type: 'atta' },
-  ],
+  services: ALL_MILLING_CATEGORIES.map((c) => ({
+    id: c.id,
+    name: c.name,
+    customers: '0 ग्राहक',
+    amount: '₹0',
+    type: c.type,
+    rawAmount: 0,
+    custCount: 0,
+  })),
+};
+
+const chunkServices = (arr, size = 2) => {
+  const chunks = [];
+  for (let i = 0; i < arr.length; i += size) {
+    chunks.push(arr.slice(i, i + size));
+  }
+  return chunks;
 };
 
 // ─── MAIN EARNING DASHBOARD COMPONENT ───────────────────────────────────────
 export const EarningsDashboardScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const topSafePadding = Math.max(insets.top || 0, 42);
-  const { stats } = useChakki();
+  const { stats, customers: contextCustomers, t, language } = useChakki();
+  const isEnglish = language === 'en';
 
   const [activeTab, setActiveTab] = useState('today');
   const [calendarModalVisible, setCalendarModalVisible] = useState(false);
@@ -249,14 +310,9 @@ export const EarningsDashboardScreen = ({ navigation }) => {
 
   const fetchRealData = useCallback(async (periodKey = activeTab, customDate = customDateIso) => {
     try {
-      let url = `${API_BASE_URL}/dashboard/earnings?period=${periodKey}`;
-      if (customDate) {
-        url += `&date=${encodeURIComponent(customDate)}`;
-      }
-      const res = await fetch(url, { headers: { Accept: 'application/json' } });
-      const json = await res.json();
-      if (json && json.success && json.data) {
-        setLiveData(json.data);
+      const data = await DashboardApiService.getEarnings(periodKey, customDate);
+      if (data) {
+        setLiveData(data);
       }
     } catch (err) {
       console.warn('Real earnings fetch error (fallback used):', err.message);
@@ -265,7 +321,7 @@ export const EarningsDashboardScreen = ({ navigation }) => {
 
   useEffect(() => {
     fetchRealData(activeTab, customDateIso);
-  }, [activeTab, customDateIso, fetchRealData, stats?.todayEarnings]);
+  }, [activeTab, customDateIso, fetchRealData, stats?.todayEarnings, stats?.pendingDebt, stats?.totalCustomers]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -304,6 +360,97 @@ export const EarningsDashboardScreen = ({ navigation }) => {
     return 'आज की कुल कमाई';
   };
 
+  // Resilient local category aggregation from contextCustomers
+  const dNow = new Date();
+  const dayStr = String(dNow.getDate()).padStart(2, '0');
+  const monthStr = String(dNow.getMonth() + 1).padStart(2, '0');
+  const yearStr = dNow.getFullYear();
+  const todayDateStr = `${dayStr}-${monthStr}-${yearStr}`;
+  const startOfDayTs = new Date(dNow.getFullYear(), dNow.getMonth(), dNow.getDate()).getTime();
+
+  const isEntryToday = (c) => {
+    if (!c) return false;
+    const lastDate = c.lastMilledDate || (c.history && c.history[0]?.date);
+    if (lastDate && (lastDate === todayDateStr || lastDate === `${dNow.getDate()}/${dNow.getMonth() + 1}/${yearStr}`)) return true;
+    if (c.createdAt) {
+      const ts = new Date(c.createdAt).getTime();
+      if (!isNaN(ts) && ts >= startOfDayTs) return true;
+    }
+    return false;
+  };
+
+  const todayContextCustomers = (contextCustomers || []).filter(isEntryToday);
+
+  const localCategoryMap = {};
+  ALL_MILLING_CATEGORIES.forEach((cat) => {
+    localCategoryMap[cat.id] = {
+      id: cat.id,
+      name: cat.name,
+      type: cat.type,
+      customers: new Set(),
+      amount: 0,
+      weightKg: 0,
+    };
+  });
+
+  let localTotalCash = 0;
+  let localTotalOnline = 0;
+  let localTotalPending = 0;
+  let localTotalWeight = 0;
+  const localUniqueCustSet = new Set();
+
+  todayContextCustomers.forEach((c) => {
+    const rawType = (c.itemType || '').toString().toUpperCase();
+    const itemStr = (
+      c.itemType ||
+      c.lastItemMilled ||
+      c.lastMilledItem ||
+      (c.history && c.history[0]?.itemLabel) ||
+      (c.history && c.history[0]?.item) ||
+      ''
+    ).toString().toLowerCase();
+
+    let catId = 'atta';
+    if (rawType === 'DHANIYA' || itemStr.includes('धनिया') || itemStr.includes('dhaniya')) {
+      catId = 'dhaniya';
+    } else if (rawType === 'MATAR_BESAN' || itemStr.includes('मटर') || itemStr.includes('matar')) {
+      catId = 'matar_besan';
+    } else if (rawType === 'CHANA_BESAN' || itemStr.includes('चना') || itemStr.includes('chana') || itemStr.includes('बेसन') || itemStr.includes('besan')) {
+      catId = 'chana_besan';
+    } else if (rawType === 'MAKKA_AATA' || itemStr.includes('मक्का') || itemStr.includes('makka')) {
+      catId = 'makka_aata';
+    } else if (rawType === 'CHAWAL' || itemStr.includes('चावल') || itemStr.includes('chawal')) {
+      catId = 'chawal';
+    } else if (rawType === 'DARRA' || itemStr.includes('दर्रा') || itemStr.includes('दर्दा') || itemStr.includes('दलिया') || itemStr.includes('darra')) {
+      catId = 'darra';
+    } else if (rawType === 'OIL' || itemStr.includes('तेल') || itemStr.includes('सरसों') || itemStr.includes('mustard') || itemStr.includes('oil')) {
+      catId = 'oil';
+    } else if (rawType === 'MASALA' || itemStr.includes('हल्दी') || itemStr.includes('मिर्च') || itemStr.includes('मसाला') || itemStr.includes('masala') || itemStr.includes('turmeric')) {
+      catId = 'haldi';
+    } else if (rawType === 'WHEAT' || itemStr.includes('गेहूं') || itemStr.includes('आटा') || itemStr.includes('wheat') || itemStr.includes('atta')) {
+      catId = 'atta';
+    } else if (itemStr.trim().length > 0) {
+      catId = 'other';
+    }
+
+    const wt = Math.round((Number(c.lastMilledWeight || c.totalPisaiKg || c.weightKg || (c.history && c.history[0]?.weight) || 0)) * 10) / 10;
+    const paid = Number(c.paidAmount || c.amountPaid || c.paid || 0);
+    const pend = Number(c.pendingBalance !== undefined ? c.pendingBalance : (c.pendingAmount || 0));
+    const amt = Math.round((Number(c.totalAmount || c.totalBill || (c.history && c.history[0]?.total) || (paid + pend) || 0)) * 100) / 100;
+
+    const cId = c.id || c.customerId || c._id || c.name || Math.random().toString();
+    localUniqueCustSet.add(cId);
+    localTotalWeight += wt;
+    localTotalCash += paid;
+    localTotalPending += pend;
+
+    if (localCategoryMap[catId]) {
+      localCategoryMap[catId].customers.add(cId);
+      localCategoryMap[catId].weightKg = Math.round((localCategoryMap[catId].weightKg + wt) * 10) / 10;
+      localCategoryMap[catId].amount = Math.round((localCategoryMap[catId].amount + amt) * 100) / 100;
+    }
+  });
+
   const fallbackDashboard = {
     ...EMPTY_DASHBOARD,
     periodTitle: getPeriodTitle(),
@@ -323,19 +470,119 @@ export const EarningsDashboardScreen = ({ navigation }) => {
       pending: `₹${(stats?.pendingDebt || 0).toLocaleString('en-IN')}`,
       total: `₹${(stats?.todayEarnings || 0).toLocaleString('en-IN')}`,
     },
-    services: [
-      { id: 'oil', name: 'तेल पिराई', customers: '0 ग्राहक', amount: '₹0', type: 'oil' },
-      { id: 'haldi', name: 'हल्दी पिसाई', customers: '0 ग्राहक', amount: '₹0', type: 'haldi' },
-      { id: 'darra', name: 'दर्रा पिसाई', customers: '0 ग्राहक', amount: '₹0', type: 'darra' },
-      { id: 'atta', name: 'आटा पिसाई', customers: `${stats?.totalCustomers || 0} ग्राहक`, amount: `₹${(stats?.todayEarnings || 0).toLocaleString('en-IN')}`, type: 'atta' },
-    ],
+    services: ALL_MILLING_CATEGORIES.map((c) => ({
+      id: c.id,
+      name: c.name,
+      customers: '0 ग्राहक',
+      amount: '₹0',
+      type: c.type,
+      rawAmount: 0,
+      custCount: 0,
+    })),
   };
 
-  const currentData = liveData || fallbackDashboard;
+  const rawData = liveData || fallbackDashboard;
+
+  // Merge server services with local context categories
+  const mergedServices = ALL_MILLING_CATEGORIES.map((def) => {
+    const srv = (rawData?.services || []).find((s) => s.id === def.id || s.type === def.id);
+    const loc = localCategoryMap[def.id];
+
+    const srvCust = srv ? (parseInt(srv.customers) || srv.custCount || 0) : 0;
+    const locCust = loc ? loc.customers.size : 0;
+    const custCount = Math.max(srvCust, locCust);
+
+    const srvAmt = srv ? (parseFloat(String(srv.amount || '0').replace(/[^\d.]/g, '')) || 0) : 0;
+    const locAmt = loc ? loc.amount : 0;
+    const amt = Math.max(srvAmt, locAmt);
+
+    return {
+      id: def.id,
+      name: isEnglish ? localizeItemName(def.name, language) : def.name,
+      type: def.type,
+      customers: `${custCount} ${isEnglish ? 'Customers' : 'ग्राहक'}`,
+      amount: `₹${amt.toLocaleString('en-IN')}`,
+      rawAmount: amt,
+      custCount,
+    };
+  }).sort((a, b) => {
+    const aActive = (a.rawAmount > 0 || a.custCount > 0);
+    const bActive = (b.rawAmount > 0 || b.custCount > 0);
+    if (aActive && !bActive) return -1;
+    if (!aActive && bActive) return 1;
+    return (b.rawAmount || 0) - (a.rawAmount || 0);
+  });
+
+  // Calculate Unified Mathematical Metrics directly from authoritative period data
+  const sumServices = mergedServices.reduce((sum, s) => sum + (Number(s.rawAmount) || 0), 0);
+  const sumWeight = mergedServices.reduce((sum, s) => {
+    const w = parseFloat(String(s.weightKg || '0').replace(/[^\d.]/g, '')) || (s.rawWeight || 0);
+    return sum + w;
+  }, 0);
+
+  const rawCust = parseInt(rawData?.stats?.customers);
+  const customersCount = !isNaN(rawCust) && rawCust > 0
+    ? rawCust
+    : Math.max(localUniqueCustSet.size, (activeTab === 'today' ? (Number(stats?.todayEntries) || 0) : 0));
+
+  const rawPisai = parseFloat(rawData?.stats?.pisaiKg);
+  const pisaiKgNum = Math.round((!isNaN(rawPisai) && rawPisai > 0
+    ? rawPisai
+    : Math.max(sumWeight, localTotalWeight, (activeTab === 'today' ? (Number(stats?.todayPisaiKg) || 0) : 0))) * 10) / 10;
+
+  const rawCash = parseFloat(String(rawData?.stats?.cash || rawData?.stats?.cashReceived || '0').replace(/[^\d.]/g, ''));
+  const cashNum = !isNaN(rawCash) && rawCash > 0
+    ? rawCash
+    : Math.max(localTotalCash, (activeTab === 'today' ? (Number(stats?.cashReceived) || 0) : 0));
+
+  const rawOnline = parseFloat(String(rawData?.stats?.online || rawData?.stats?.onlineReceived || '0').replace(/[^\d.]/g, ''));
+  const onlineNum = !isNaN(rawOnline) && rawOnline > 0
+    ? rawOnline
+    : Math.max(localTotalOnline, (activeTab === 'today' ? (Number(stats?.onlineReceived) || 0) : 0));
+
+  // Real pending balance: strictly from current debtors, never phantom cached numbers
+  const pendingNum = (localTotalPending > 0)
+    ? localTotalPending
+    : (localUniqueCustSet.size === 0
+        ? (parseFloat(String(rawData?.payment?.pending || '0').replace(/[^\d.]/g, '')) || 0)
+        : 0);
+
+  const totalReceivedNum = Math.round((cashNum + onlineNum) * 100) / 100;
+  // If sum of category earnings is available, align total with categories
+  const totalEarningsNum = sumServices > 0
+    ? sumServices
+    : (pendingNum > 0 ? Math.round((totalReceivedNum + pendingNum) * 100) / 100 : totalReceivedNum);
+
+  const displayCashNum = (onlineNum === 0 && totalEarningsNum > 0)
+    ? totalEarningsNum
+    : cashNum;
+
+  const localizedPeriodTitle = isEnglish
+    ? (activeTab === 'today' ? "Today's Total Earnings" : activeTab === 'weekly' ? 'Weekly Earnings' : activeTab === 'monthly' ? 'Monthly Earnings' : 'Total Earnings')
+    : (activeTab === 'today' ? 'आज की कुल कमाई' : activeTab === 'weekly' ? 'इस सप्ताह की कुल कमाई' : activeTab === 'monthly' ? 'इस माह की कुल कमाई' : 'समग्र कुल कमाई');
+
+  const currentData = {
+    ...fallbackDashboard,
+    ...rawData,
+    periodTitle: localizedPeriodTitle,
+    totalEarning: `₹${totalEarningsNum.toLocaleString('en-IN')}`,
+    dateLabel: localizeTimeStr(customDateLabel || rawData.dateLabel || fallbackDashboard.dateLabel, language),
+    stats: {
+      customers: String(customersCount),
+      pisaiKg: `${pisaiKgNum} KG`,
+      cash: `₹${displayCashNum.toLocaleString('en-IN')}`,
+      online: `₹${onlineNum.toLocaleString('en-IN')}`,
+    },
+    payment: {
+      pending: `₹${pendingNum.toLocaleString('en-IN')}`,
+      total: `₹${totalEarningsNum.toLocaleString('en-IN')}`,
+    },
+    services: mergedServices,
+  };
 
   const handleTabPress = (tabId) => {
     if (tabId === 'home') navigation.navigate('Home');
-    else if (tabId === 'khata') navigation.navigate('GrahakKhata');
+    else if (tabId === 'khata') navigation.navigate('TotalCustomer');
     else if (tabId === 'bill') navigation.navigate('BillPrint', { customerId: 'c1' });
     else if (tabId === 'history') navigation.navigate('DeliveryHistory');
     else if (tabId === 'settings') navigation.navigate('Settings');
@@ -364,8 +611,8 @@ export const EarningsDashboardScreen = ({ navigation }) => {
           <View style={styles.headerCenter}>
             <ChakkiLogoBadge />
             <View style={styles.headerTitleColumn}>
-              <Text style={styles.headerBrandTitle}>आटा चक्की</Text>
-              <Text style={styles.headerSubtitle}>Earning Dashboard</Text>
+              <Text style={styles.headerBrandTitle}>{isEnglish ? 'Flour Mill' : 'आटा चक्की'}</Text>
+              <Text style={styles.headerSubtitle}>{isEnglish ? 'Earnings Dashboard' : 'कमाई डैशबोर्ड'}</Text>
             </View>
           </View>
 
@@ -510,7 +757,7 @@ export const EarningsDashboardScreen = ({ navigation }) => {
               <View style={styles.statCard}>
                 <UsersIcon />
                 <View style={styles.statTextColumn}>
-                  <Text style={styles.statLabel}>कुल ग्राहक</Text>
+                  <Text style={styles.statLabel}>{t('dashboardTotalCustomers')}</Text>
                   <Text style={styles.statValue}>{currentData.stats.customers}</Text>
                 </View>
               </View>
@@ -519,7 +766,7 @@ export const EarningsDashboardScreen = ({ navigation }) => {
               <View style={styles.statCard}>
                 <WeightKgIcon />
                 <View style={styles.statTextColumn}>
-                  <Text style={styles.statLabel}>कुल पिसाई</Text>
+                  <Text style={styles.statLabel}>{t('dashboardTotalMilling')}</Text>
                   <Text style={styles.statValue}>{currentData.stats.pisaiKg}</Text>
                 </View>
               </View>
@@ -531,7 +778,7 @@ export const EarningsDashboardScreen = ({ navigation }) => {
               <View style={styles.statCard}>
                 <CashStackIcon />
                 <View style={styles.statTextColumn}>
-                  <Text style={styles.statLabel}>नकद प्राप्त</Text>
+                  <Text style={styles.statLabel}>{t('dashboardCashReceived')}</Text>
                   <Text style={styles.statValue}>{currentData.stats.cash}</Text>
                 </View>
               </View>
@@ -540,7 +787,7 @@ export const EarningsDashboardScreen = ({ navigation }) => {
               <View style={styles.statCard}>
                 <SmartphoneUpiIcon />
                 <View style={styles.statTextColumn}>
-                  <Text style={styles.statLabel}>ऑनलाइन प्राप्त</Text>
+                  <Text style={styles.statLabel}>{t('dashboardOnlineReceived')}</Text>
                   <Text style={styles.statValue}>{currentData.stats.online}</Text>
                 </View>
               </View>
@@ -553,7 +800,7 @@ export const EarningsDashboardScreen = ({ navigation }) => {
             <View style={styles.paymentRowYellow}>
               <View style={styles.paymentLeftGroup}>
                 <WalletIcon />
-                <Text style={styles.paymentLabelText}>बकाया पैसा</Text>
+                <Text style={styles.paymentLabelText}>{t('dashboardPendingBalance')}</Text>
               </View>
               <Text style={styles.paymentAmountPending}>{currentData.payment.pending}</Text>
             </View>
@@ -565,7 +812,7 @@ export const EarningsDashboardScreen = ({ navigation }) => {
             <View style={styles.paymentRowGreen}>
               <View style={styles.paymentLeftGroup}>
                 <CoinsStackIcon />
-                <Text style={styles.paymentLabelText}>कुल कमाई</Text>
+                <Text style={styles.paymentLabelText}>{t('dashboardTotalEarnings')}</Text>
               </View>
               <Text style={styles.paymentAmountTotal}>{currentData.payment.total}</Text>
             </View>
@@ -577,7 +824,7 @@ export const EarningsDashboardScreen = ({ navigation }) => {
             <View style={styles.grindingHeaderBanner}>
               <View style={styles.grindingHeaderLeft}>
                 <Text style={styles.wheatEmoji}>🌾</Text>
-                <Text style={styles.grindingHeaderText}>पिसाई के हिसाब से कमाई</Text>
+                <Text style={styles.grindingHeaderText}>{isEnglish ? 'Earnings by Milling Type' : 'पिसाई के हिसाब से कमाई'}</Text>
               </View>
               {/* Decorative wave swoosh on right side */}
               <View style={styles.waveRibbonContainer}>
@@ -586,81 +833,32 @@ export const EarningsDashboardScreen = ({ navigation }) => {
               </View>
             </View>
 
-            {/* 2x2 Grid for the 4 Grinding Types */}
+            {/* Dynamic 2-Column Grid for ALL Grinding Categories (Side by Side, No Blank Space) */}
             <View style={styles.grindingGrid}>
-              {/* Row 1: तेल पिराई & हल्दी पिसाई */}
-              <View style={styles.grindingRow}>
-                {/* 1. तेल पिराई */}
-                <View style={styles.grindingCard}>
-                  <GrindingTypeIcon type="oil" />
-                  <View style={styles.grindingMidColumn}>
-                    <Text style={styles.grindingName}>
-                      {currentData.services[0].name}
-                    </Text>
-                    <Text style={styles.grindingCustCount}>
-                      {currentData.services[0].customers}
-                    </Text>
-                  </View>
-                  <View style={styles.grindingVerticalDivider} />
-                  <Text style={styles.grindingAmountText}>
-                    {currentData.services[0].amount}
-                  </Text>
+              {chunkServices(currentData.services || [], 2).map((pair, rowIndex) => (
+                <View key={rowIndex} style={styles.grindingRow}>
+                  {pair.map((item, itemIdx) => (
+                    <View key={item.id || item.type || itemIdx} style={styles.grindingCard}>
+                      <GrindingTypeIcon type={item.type || item.id} />
+                      <View style={styles.grindingMidColumn}>
+                        <Text style={styles.grindingName} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        <Text style={styles.grindingCustCount}>
+                          {item.customers}
+                        </Text>
+                      </View>
+                      <View style={styles.grindingVerticalDivider} />
+                      <Text style={styles.grindingAmountText}>
+                        {item.amount}
+                      </Text>
+                    </View>
+                  ))}
+                  {pair.length === 1 && (
+                    <View style={[styles.grindingCard, { opacity: 0, borderWidth: 0 }]} />
+                  )}
                 </View>
-
-                {/* 2. हल्दी पिसाई */}
-                <View style={styles.grindingCard}>
-                  <GrindingTypeIcon type="haldi" />
-                  <View style={styles.grindingMidColumn}>
-                    <Text style={styles.grindingName}>
-                      {currentData.services[1].name}
-                    </Text>
-                    <Text style={styles.grindingCustCount}>
-                      {currentData.services[1].customers}
-                    </Text>
-                  </View>
-                  <View style={styles.grindingVerticalDivider} />
-                  <Text style={styles.grindingAmountText}>
-                    {currentData.services[1].amount}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Row 2: दर्रा पिसाई & आटा पिसाई */}
-              <View style={styles.grindingRow}>
-                {/* 3. दर्रा पिसाई */}
-                <View style={styles.grindingCard}>
-                  <GrindingTypeIcon type="darra" />
-                  <View style={styles.grindingMidColumn}>
-                    <Text style={styles.grindingName}>
-                      {currentData.services[2].name}
-                    </Text>
-                    <Text style={styles.grindingCustCount}>
-                      {currentData.services[2].customers}
-                    </Text>
-                  </View>
-                  <View style={styles.grindingVerticalDivider} />
-                  <Text style={styles.grindingAmountText}>
-                    {currentData.services[2].amount}
-                  </Text>
-                </View>
-
-                {/* 4. आटा पिसाई */}
-                <View style={styles.grindingCard}>
-                  <GrindingTypeIcon type="atta" />
-                  <View style={styles.grindingMidColumn}>
-                    <Text style={styles.grindingName}>
-                      {currentData.services[3].name}
-                    </Text>
-                    <Text style={styles.grindingCustCount}>
-                      {currentData.services[3].customers}
-                    </Text>
-                  </View>
-                  <View style={styles.grindingVerticalDivider} />
-                  <Text style={styles.grindingAmountText}>
-                    {currentData.services[3].amount}
-                  </Text>
-                </View>
-              </View>
+              ))}
             </View>
 
             {/* Bottom green wave accent footer */}
@@ -984,15 +1182,17 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(110, 231, 183, 0.28)',
   },
   grindingGrid: {
-    padding: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
   },
   grindingRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: 8,
   },
   grindingCard: {
-    width: (width - 40) / 2,
+    flex: 1,
+    marginHorizontal: 4,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
