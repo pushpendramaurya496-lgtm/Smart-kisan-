@@ -213,8 +213,10 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
       ''
     ).toString().toLowerCase();
 
-    let catId = 'atta';
-    if (rawType === 'DHANIYA' || itemStr.includes('धनिया') || itemStr.includes('dhaniya')) {
+    let catId = 'other';
+    if (rawType === 'DARRA' || itemStr.includes('दर्रा') || itemStr.includes('दर्दा') || itemStr.includes('दलिया') || itemStr.includes('darra')) {
+      catId = 'darra';
+    } else if (rawType === 'DHANIYA' || itemStr.includes('धनिया') || itemStr.includes('dhaniya')) {
       catId = 'dhaniya';
     } else if (rawType === 'MATAR_BESAN' || itemStr.includes('मटर') || itemStr.includes('matar')) {
       catId = 'matar_besan';
@@ -224,16 +226,12 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
       catId = 'makka_aata';
     } else if (rawType === 'CHAWAL' || itemStr.includes('चावल') || itemStr.includes('chawal')) {
       catId = 'chawal';
-    } else if (rawType === 'DARRA' || itemStr.includes('दर्रा') || itemStr.includes('दर्दा') || itemStr.includes('दलिया') || itemStr.includes('darra')) {
-      catId = 'darra';
     } else if (rawType === 'OIL' || itemStr.includes('तेल') || itemStr.includes('सरसों') || itemStr.includes('mustard') || itemStr.includes('oil')) {
       catId = 'oil';
     } else if (rawType === 'MASALA' || itemStr.includes('हल्दी') || itemStr.includes('मिर्च') || itemStr.includes('मसाला') || itemStr.includes('masala') || itemStr.includes('turmeric')) {
       catId = 'haldi';
     } else if (rawType === 'WHEAT' || itemStr.includes('गेहूं') || itemStr.includes('आटा') || itemStr.includes('wheat') || itemStr.includes('atta')) {
       catId = 'atta';
-    } else if (itemStr.trim().length > 0) {
-      catId = 'other';
     }
 
     const wt = Math.round((Number(c.lastMilledWeight || c.totalPisaiKg || c.weightKg || (c.history && c.history[0]?.weight) || 0)) * 10) / 10;

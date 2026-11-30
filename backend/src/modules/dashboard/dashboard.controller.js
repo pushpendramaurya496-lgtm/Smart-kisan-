@@ -803,7 +803,7 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
         phone: c.phone || '',
         category: categoryName,
         categoryKey,
-        itemType: c.itemType || 'WHEAT',
+        itemType: c.itemType || categoryKey.toUpperCase(),
         lastMilledItem: c.lastMilledItem || c.lastItemMilled || categoryName,
         weight: `${c.totalWeightMilledKg || 0} KG`,
         amount: (c.pendingBalance || 0) > 0 ? 'बाकी' : 'चुकाया',

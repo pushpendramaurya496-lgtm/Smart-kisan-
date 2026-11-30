@@ -183,6 +183,7 @@ class EntryService {
     customer.totalBilledAmount = Math.round((Number(customer.totalBilledAmount || 0) + totalAmount) * 100) / 100;
     customer.totalPaidAmount = Math.round((Number(customer.totalPaidAmount || 0) + amountPaid) * 100) / 100;
     customer.lastMilledItem = itemLabel;
+    customer.itemType = itemType;
     customer.lastMilledWeight = weightKg;
     customer.lastVisitDate = new Date();
     if (phone && (!customer.phone || customer.phone !== phone)) {

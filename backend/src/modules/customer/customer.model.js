@@ -97,6 +97,10 @@ const customerSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    itemType: {
+      type: String,
+      default: '',
+    },
     lastMilledWeight: {
       type: Number,
       default: 0,
