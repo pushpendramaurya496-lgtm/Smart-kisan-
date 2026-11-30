@@ -165,7 +165,7 @@ export const ChakkiProvider = ({ children }) => {
         });
       }
 
-      if (liveStats && (Number(liveStats.totalCustomers) > 0 || Number(liveStats.todayPisaiKg) > 0 || Number(liveStats.todayEarnings) > 0)) {
+      if (liveStats && typeof liveStats === 'object') {
         setStats((prev) => {
           const realLocalPending = (customers || []).reduce((sum, c) => sum + (Number(c.pendingBalance) || 0), 0);
           const livePending = Number(liveStats.pendingDebt) || 0;
@@ -310,6 +310,23 @@ export const ChakkiProvider = ({ children }) => {
           ...(user?.defaultRates || {}),
         },
       };
+      // Clear old device customer and stats cache if different user or fresh profile
+      if (user?.isNewUser || !user?.isProfileCompleted || (savedPhone && effectivePhone && savedPhone !== effectivePhone)) {
+        await StorageService.clearAllCustomers();
+        await AsyncStorage.removeItem(STATS_STORAGE_KEY);
+        setCustomers([]);
+        setStats({
+          todayEarnings: 0,
+          todayPisaiKg: 0,
+          totalCustomers: 0,
+          todayEntries: 0,
+          pendingDebt: 0,
+          totalExpense: 0,
+          growthPercent: 0,
+          todayAdded: 0,
+        });
+      }
+
       setCurrentUser(userObj);
       await AsyncStorage.setItem('@chakki_user', JSON.stringify(userObj));
       if (effectivePhone) {

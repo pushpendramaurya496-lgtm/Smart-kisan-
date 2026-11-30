@@ -91,8 +91,8 @@ const getDashboardStats = asyncHandler(async (req, res) => {
         ]),
       ]);
 
-      // Fallback: If no records found under this specific ownerId, check all records
-      if (totalCustCount === 0 && ownerId) {
+      // Fallback: ONLY if unauthenticated demo mode (!ownerId), check public records
+      if (totalCustCount === 0 && !ownerId) {
         const fallbackCust = await Customer.countDocuments({});
         if (fallbackCust > 0) {
           totalCustCount = fallbackCust;
@@ -103,8 +103,8 @@ const getDashboardStats = asyncHandler(async (req, res) => {
         }
       }
 
-      // Fallback: If entriesToday is empty under ownerId, check all entries today
-      if (entriesToday.length === 0 && ownerId) {
+      // Fallback: ONLY if unauthenticated demo mode (!ownerId), check public entries
+      if (entriesToday.length === 0 && !ownerId) {
         const fallbackEntries = await Entry.find({ createdAt: { $gte: startOfDay } });
         if (fallbackEntries.length > 0) {
           entriesToday = fallbackEntries;
@@ -238,7 +238,7 @@ const getEarningsBreakdown = asyncHandler(async (req, res) => {
   if (isDbConnected()) {
     try {
       entries = await Entry.find(matchQuery);
-      if (entries.length === 0 && ownerId) {
+      if (entries.length === 0 && !ownerId) {
         const fallbackMatch = { ...matchQuery };
         delete fallbackMatch.ownerId;
         const fallbackEntries = await Entry.find(fallbackMatch);
@@ -431,7 +431,7 @@ const getMillingBreakdown = asyncHandler(async (req, res) => {
   if (isDbConnected()) {
     try {
       entries = await Entry.find(match).sort({ createdAt: -1 });
-      if (entries.length === 0 && ownerId) {
+      if (entries.length === 0 && !ownerId) {
         const fallbackMatch = { ...match };
         delete fallbackMatch.ownerId;
         const fallbackEntries = await Entry.find(fallbackMatch).sort({ createdAt: -1 });
@@ -595,7 +595,7 @@ const getPendingBreakdown = asyncHandler(async (req, res) => {
         }),
       ]);
 
-      if (pendingEntries.length === 0 && allPendingCustomers.length === 0 && ownerId) {
+      if (pendingEntries.length === 0 && allPendingCustomers.length === 0 && !ownerId) {
         [pendingEntries, allPendingCustomers] = await Promise.all([
           Entry.find({
             $or: [
@@ -711,7 +711,7 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
       ]);
 
       // Fallback: If no entries found with ownerId, query all entries
-      if (entries.length === 0 && ownerId) {
+      if (entries.length === 0 && !ownerId) {
         const fallbackQuery = isPickupQuery
           ? { isDelivered: false }
           : { ...match };
@@ -775,7 +775,7 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
   if (period === 'total') {
     const custMatch = ownerId ? { ownerId } : {};
     let allCustomers = await Customer.find(custMatch).sort({ lastVisitDate: -1, createdAt: -1 });
-    if (allCustomers.length === 0 && ownerId) {
+    if (allCustomers.length === 0 && !ownerId) {
       allCustomers = await Customer.find({}).sort({ lastVisitDate: -1, createdAt: -1 });
     }
     for (const c of allCustomers) {
@@ -908,7 +908,7 @@ const getDeliveryHistory = asyncHandler(async (req, res) => {
       entries = await Entry.find(deliveryQuery).sort({ handoverDate: -1, createdAt: -1 });
 
       // Fallback: If no records found with ownerId, query all delivered entries
-      if (entries.length === 0 && ownerId) {
+      if (entries.length === 0 && !ownerId) {
         const fallbackMatch = getDateFilter(period, date).match;
         const fallbackDeliveryQuery = {
           $or: [{ isDelivered: true }, { millingStatus: 'DELIVERED' }],
