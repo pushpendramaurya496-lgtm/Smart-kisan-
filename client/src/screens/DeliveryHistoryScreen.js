@@ -828,7 +828,7 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
             <Text style={styles.voiceModalTitle}>🎙️ बोलकर खोजें</Text>
             <Text style={styles.voiceModalSubtitle}>ग्राहक का नाम या गाँव बोलें</Text>
             <View style={styles.voiceChipsContainer}>
-              {['रामलाल', 'मोहन', 'सुरेश', 'राजेश', 'रामपुर', 'नगला', 'खेड़ा'].map((chip) => (
+              {['आटा', 'दर्रा', 'तेल', 'मसाला', 'नगला', 'रामपुर'].map((chip) => (
                 <TouchableOpacity
                   key={chip}
                   style={styles.voiceChip}
