@@ -258,21 +258,22 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
   let finalTotalEarnings = 0;
   const allUniqueCustSet = new Set();
 
+  const hasLiveMilling = Boolean(liveData);
   const detailsList = ALL_MILLING_CATEGORIES.map((catMeta) => {
     const liveCat = liveData?.details?.find((d) => d.id === catMeta.id);
     const fallbackCat = fallbackCategoryBreakdown[catMeta.id];
 
     const fallbackCustCount = fallbackCat ? fallbackCat.customers.size : 0;
     const liveCustCount = parseInt(liveCat?.customers) || 0;
-    const custCount = Math.max(liveCustCount, fallbackCustCount);
+    const custCount = hasLiveMilling ? (liveCat?.custCount !== undefined ? liveCat.custCount : liveCustCount) : fallbackCustCount;
 
-    const liveWt = parseFloat(liveCat?.weight) || 0;
+    const liveWt = parseFloat(liveCat?.weight) || (liveCat?.rawWeight || 0);
     const fallbackWt = fallbackCat ? fallbackCat.weight : 0;
-    const wt = Math.max(liveWt, fallbackWt);
+    const wt = hasLiveMilling ? liveWt : fallbackWt;
 
-    const liveAmt = parseFloat(String(liveCat?.amount || '0').replace(/[^\d.]/g, '')) || 0;
+    const liveAmt = parseFloat(String(liveCat?.amount || '0').replace(/[^\d.]/g, '')) || (liveCat?.rawAmount || 0);
     const fallbackAmt = fallbackCat ? fallbackCat.amount : 0;
-    const amt = Math.max(liveAmt, fallbackAmt);
+    const amt = hasLiveMilling ? liveAmt : fallbackAmt;
 
     finalTotalWeightKg += wt;
     finalTotalEarnings += amt;
@@ -304,14 +305,12 @@ export const TodayMillingDashboardScreen = ({ navigation }) => {
   });
 
   const finalWeightKg = Math.round(finalTotalWeightKg * 10) / 10;
-  const finalCustCount = Math.max(
-    Number(stats?.totalCustomers || 0),
-    allUniqueCustSet.size,
-    liveData?.totalCustomers ? parseInt(liveData.totalCustomers) || 0 : 0
-  );
+  const finalCustCount = hasLiveMilling
+    ? (liveData?.totalCustomers ? parseInt(liveData.totalCustomers) || 0 : 0)
+    : allUniqueCustSet.size;
   const finalEarnings = Math.round(finalTotalEarnings * 100) / 100;
   const liveRecvNum = Number(liveData?.totalReceived ? String(liveData.totalReceived).replace(/[^\d.]/g, '') : 0);
-  const finalReceived = Math.max(liveRecvNum, Number(stats?.cashReceived || 0));
+  const finalReceived = hasLiveMilling ? liveRecvNum : Number(stats?.cashReceived || 0);
 
   const currentData = {
     period: selectedPeriod,

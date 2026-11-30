@@ -483,6 +483,8 @@ export const EarningsDashboardScreen = ({ navigation }) => {
 
   const rawData = liveData || fallbackDashboard;
 
+  const hasServerData = Boolean(liveData);
+
   // Merge server services with local context categories
   const mergedServices = ALL_MILLING_CATEGORIES.map((def) => {
     const srv = (rawData?.services || []).find((s) => s.id === def.id || s.type === def.id);
@@ -490,11 +492,11 @@ export const EarningsDashboardScreen = ({ navigation }) => {
 
     const srvCust = srv ? (parseInt(srv.customers) || srv.custCount || 0) : 0;
     const locCust = loc ? loc.customers.size : 0;
-    const custCount = Math.max(srvCust, locCust);
+    const custCount = hasServerData ? srvCust : locCust;
 
-    const srvAmt = srv ? (parseFloat(String(srv.amount || '0').replace(/[^\d.]/g, '')) || 0) : 0;
+    const srvAmt = srv ? (parseFloat(String(srv.amount || '0').replace(/[^\d.]/g, '')) || srv.rawAmount || 0) : 0;
     const locAmt = loc ? loc.amount : 0;
-    const amt = Math.max(srvAmt, locAmt);
+    const amt = hasServerData ? srvAmt : locAmt;
 
     return {
       id: def.id,
@@ -521,37 +523,35 @@ export const EarningsDashboardScreen = ({ navigation }) => {
   }, 0);
 
   const rawCust = parseInt(rawData?.stats?.customers);
-  const customersCount = !isNaN(rawCust) && rawCust > 0
-    ? rawCust
-    : Math.max(localUniqueCustSet.size, (activeTab === 'today' ? (Number(stats?.todayEntries) || 0) : 0));
+  const customersCount = hasServerData
+    ? (!isNaN(rawCust) ? rawCust : 0)
+    : localUniqueCustSet.size;
 
   const rawPisai = parseFloat(rawData?.stats?.pisaiKg);
-  const pisaiKgNum = Math.round((!isNaN(rawPisai) && rawPisai > 0
-    ? rawPisai
-    : Math.max(sumWeight, localTotalWeight, (activeTab === 'today' ? (Number(stats?.todayPisaiKg) || 0) : 0))) * 10) / 10;
+  const pisaiKgNum = hasServerData
+    ? (!isNaN(rawPisai) ? rawPisai : 0)
+    : Math.round(localTotalWeight * 10) / 10;
 
   const rawCash = parseFloat(String(rawData?.stats?.cash || rawData?.stats?.cashReceived || '0').replace(/[^\d.]/g, ''));
-  const cashNum = !isNaN(rawCash) && rawCash > 0
-    ? rawCash
-    : Math.max(localTotalCash, (activeTab === 'today' ? (Number(stats?.cashReceived) || 0) : 0));
+  const cashNum = hasServerData
+    ? (!isNaN(rawCash) ? rawCash : 0)
+    : localTotalCash;
 
   const rawOnline = parseFloat(String(rawData?.stats?.online || rawData?.stats?.onlineReceived || '0').replace(/[^\d.]/g, ''));
-  const onlineNum = !isNaN(rawOnline) && rawOnline > 0
-    ? rawOnline
-    : Math.max(localTotalOnline, (activeTab === 'today' ? (Number(stats?.onlineReceived) || 0) : 0));
+  const onlineNum = hasServerData
+    ? (!isNaN(rawOnline) ? rawOnline : 0)
+    : localTotalOnline;
 
   // Real pending balance: strictly from current debtors, never phantom cached numbers
-  const pendingNum = (localTotalPending > 0)
-    ? localTotalPending
-    : (localUniqueCustSet.size === 0
-        ? (parseFloat(String(rawData?.payment?.pending || '0').replace(/[^\d.]/g, '')) || 0)
-        : 0);
+  const pendingNum = hasServerData
+    ? (parseFloat(String(rawData?.payment?.pending || rawData?.paymentSummary?.pending || '0').replace(/[^\d.]/g, '')) || 0)
+    : localTotalPending;
 
   const totalReceivedNum = Math.round((cashNum + onlineNum) * 100) / 100;
-  // If sum of category earnings is available, align total with categories
-  const totalEarningsNum = sumServices > 0
-    ? sumServices
-    : (pendingNum > 0 ? Math.round((totalReceivedNum + pendingNum) * 100) / 100 : totalReceivedNum);
+  // If server data exists, use server total or calculated
+  const totalEarningsNum = hasServerData
+    ? (Number(rawData?.totalEarningRaw) !== undefined ? Number(rawData.totalEarningRaw) : (parseFloat(String(rawData?.totalEarning || '0').replace(/[^\d.]/g, '')) || 0))
+    : (sumServices > 0 ? sumServices : (pendingNum > 0 ? Math.round((totalReceivedNum + pendingNum) * 100) / 100 : totalReceivedNum));
 
   const displayCashNum = (onlineNum === 0 && totalEarningsNum > 0)
     ? totalEarningsNum

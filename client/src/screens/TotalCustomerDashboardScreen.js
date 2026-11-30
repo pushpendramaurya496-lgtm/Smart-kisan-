@@ -324,19 +324,13 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
 
   // Live real-time category counts strictly matching current customers on screen
   const getCategoryCount = (catKey) => {
-    const apiCount = (hasApiData && categoryCounts && categoryCounts[catKey] !== undefined)
-      ? Number(categoryCounts[catKey]) || 0
-      : 0;
-    const localCount = effectiveCustomers.filter(c => c.categoryKey === catKey).length;
-    return Math.max(apiCount, localCount);
+    return effectiveCustomers.filter(c => c.categoryKey === catKey).length;
   };
   
-  // Total customer count: takes maximum of server DB, context stats and live merged records so it never underreports
-  const totalCount = Math.max(
-    Number(totalDbCustomers) || 0,
-    Number(stats?.totalCustomers) || 0,
-    effectiveCustomers.length
-  );
+  // Total customer count: strictly reflects the active customers of the current account
+  const totalCount = hasApiData
+    ? effectiveCustomers.length
+    : Math.max(Number(totalDbCustomers) || 0, effectiveCustomers.length);
 
   // Filtered customer list (Search by Name, Village, Mobile Number, or Category)
   const filteredCustomers = effectiveCustomers.filter(c => {

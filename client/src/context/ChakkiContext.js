@@ -77,19 +77,23 @@ const calculateOfflineStatsFromCustomers = (custList = [], fallbackPersisted = n
   onlineReceived = Math.round(onlineReceived * 100) / 100;
   pendingDebt = Math.round(pendingDebt * 100) / 100;
 
-  // If persisted stats from today exist andcustList is empty, use them as fallback
-  const todayKey = getTodayDateKey();
-  let totalCustCount = (custList || []).length;
-  if ((!custList || custList.length === 0) && fallbackPersisted && fallbackPersisted.dateKey === todayKey) {
-    todayPisaiKg = Number(fallbackPersisted.todayPisaiKg) || 0;
-    todayEarnings = Number(fallbackPersisted.todayEarnings) || 0;
-    cashReceived = Number(fallbackPersisted.cashReceived) || 0;
-    onlineReceived = Number(fallbackPersisted.onlineReceived) || 0;
-    todayEntriesCount = Number(fallbackPersisted.todayEntries) || 0;
-    totalCustCount = Number(fallbackPersisted.totalCustomers) || 0;
+  // If customer list is empty, all metrics are strictly 0 for this owner
+  if (!custList || custList.length === 0) {
+    return {
+      todayPisaiKg: 0,
+      totalCustomers: 0,
+      pendingDebt: 0,
+      totalExpense: 0,
+      todayEarnings: 0,
+      cashReceived: 0,
+      onlineReceived: 0,
+      growthPercent: 0,
+      todayAdded: 0,
+      todayEntries: 0,
+    };
   }
 
-  // Pending debt must ALWAYS accurately reflect real active customer pending debt (never locked by Math.max)
+  let totalCustCount = (custList || []).length;
   const realCustPending = (custList || []).reduce((sum, c) => sum + (Number(c.pendingBalance) || 0), 0);
   pendingDebt = Math.round(realCustPending * 100) / 100;
 
@@ -330,8 +334,9 @@ export const ChakkiProvider = ({ children }) => {
         StorageService.setActiveUser(effectivePhone);
       }
 
-      // Clear old device customer and stats cache if different user or fresh profile
-      if (user?.isNewUser || !user?.isProfileCompleted || (savedPhone && effectivePhone && savedPhone !== effectivePhone)) {
+      // Always reset state to 0 if new user, profile incomplete, or different phone
+      const isSwitchingUser = Boolean(savedPhone && effectivePhone && savedPhone !== effectivePhone);
+      if (user?.isNewUser || !user?.isProfileCompleted || isSwitchingUser || !savedPhone) {
         await StorageService.clearAllCustomers();
         await StorageService.cleanLegacyData();
         await AsyncStorage.removeItem(STATS_STORAGE_KEY);
@@ -346,6 +351,10 @@ export const ChakkiProvider = ({ children }) => {
           growthPercent: 0,
           todayAdded: 0,
         });
+      } else {
+        const userCusts = await StorageService.getCustomers();
+        setCustomers(userCusts);
+        setStats(calculateOfflineStatsFromCustomers(userCusts, null));
       }
 
       setCurrentUser(userObj);
