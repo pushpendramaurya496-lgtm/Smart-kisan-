@@ -4,21 +4,19 @@ const User = require('../auth/auth.model');
 
 class CustomerService {
   /**
-   * Helper: Resolve active Chakki owner ID
+   * Helper: Resolve active Chakki owner ID (strictly isolated per user)
    */
   static async resolveOwnerId(ownerId) {
-    if (ownerId) return ownerId;
-    const user = (await User.findOne({ isActive: true })) || (await User.findOne());
-    return user ? user._id : null;
+    return ownerId || null;
   }
 
   /**
    * 1. Search Customers by Name, Village or Phone
    */
   static async searchCustomers(ownerId, filters) {
-    const resolvedOwnerId = await CustomerService.resolveOwnerId(ownerId);
+    if (!ownerId) return [];
     const { query, village } = filters;
-    const filterObj = resolvedOwnerId ? { ownerId: resolvedOwnerId } : {};
+    const filterObj = { ownerId };
 
     if (query && query.trim()) {
       const clean = query.trim();
@@ -44,12 +42,10 @@ class CustomerService {
    * 2. Voice Search Customers (बोलकर ग्राहक खोजें)
    */
   static async voiceSearchCustomers(ownerId, spokenText) {
-    if (!spokenText || !spokenText.trim()) {
+    if (!ownerId || !spokenText || !spokenText.trim()) {
       return [];
     }
-
-    const resolvedOwnerId = await CustomerService.resolveOwnerId(ownerId);
-    const ownerFilter = resolvedOwnerId ? { ownerId: resolvedOwnerId } : {};
+    const ownerFilter = { ownerId };
 
     // Clean voice filler words in Hindi/Hinglish
     const cleanQuery = spokenText
@@ -87,12 +83,13 @@ class CustomerService {
    * 3. Get Customer Detail with Full Khata Ledger & Order History
    */
   static async getCustomerDetail(ownerId, customerId) {
+    if (!ownerId) throw new Error('अनधिकृत: मालिक ID आवश्यक है');
     let customer = null;
     if (typeof customerId === 'string' && customerId.match(/^[0-9a-fA-F]{24}$/)) {
-      customer = await Customer.findById(customerId);
+      customer = await Customer.findOne({ _id: customerId, ownerId });
     }
     if (!customer) {
-      customer = await Customer.findOne({ name: { $regex: `^${customerId}$`, $options: 'i' } });
+      customer = await Customer.findOne({ name: { $regex: `^${customerId}$`, $options: 'i' }, ownerId });
     }
     if (!customer) {
       throw new Error('ग्राहक नहीं मिला');
@@ -100,6 +97,7 @@ class CustomerService {
 
     // Fetch all orders
     const orders = await Entry.find({
+      ownerId,
       $or: [
         { customerId: customer._id },
         { customerName: customer.name },
@@ -125,34 +123,18 @@ class CustomerService {
    * 4. Get Dedicated Customer Dashboard (ग्राहक डैशबोर्ड व पिछला पूरा रिकॉर्ड)
    */
   static async getCustomerDashboard(ownerId, customerId) {
+    if (!ownerId) return null;
     let customer = null;
 
     // Check if customerId is a valid ObjectId or try finding by ID / Name
     if (typeof customerId === 'string' && customerId.match(/^[0-9a-fA-F]{24}$/)) {
-      customer = await Customer.findById(customerId);
+      customer = await Customer.findOne({ _id: customerId, ownerId });
     }
     if (!customer) {
       customer = await Customer.findOne({
         name: { $regex: `^${customerId}$`, $options: 'i' },
+        ownerId,
       });
-    }
-
-    if (!customer) {
-      // Check if entry exists with this customerId or customerName
-      const entry = await Entry.findOne({
-        $or: [
-          { customerId: customerId },
-          { customerName: { $regex: `^${customerId}$`, $options: 'i' } },
-        ],
-      });
-      if (entry) {
-        customer = await Customer.findOne({
-          $or: [
-            { _id: entry.customerId },
-            { name: entry.customerName },
-          ],
-        });
-      }
     }
 
     if (!customer) {
@@ -161,6 +143,7 @@ class CustomerService {
 
     // Fetch past entries / orders
     const orders = await Entry.find({
+      ownerId,
       $or: [
         { customerId: customer._id },
         { customerName: customer.name },
@@ -218,20 +201,14 @@ class CustomerService {
    * 5. Settle Debt / Receive Direct Payment into Customer Khata
    */
   static async recordDebtPayment(ownerId, customerId, data) {
-    const resolvedOwnerId = await CustomerService.resolveOwnerId(ownerId);
+    if (!ownerId) throw new Error('अनधिकृत: मालिक ID आवश्यक है');
     let customer = null;
     if (typeof customerId === 'string' && customerId.match(/^[0-9a-fA-F]{24}$/)) {
-      if (resolvedOwnerId) {
-        customer = await Customer.findOne({ _id: customerId, ownerId: resolvedOwnerId });
-      }
-      if (!customer) {
-        customer = await Customer.findById(customerId);
-      }
+      customer = await Customer.findOne({ _id: customerId, ownerId });
     }
     if (!customer) {
-      const nameQuery = resolvedOwnerId ? { ownerId: resolvedOwnerId } : {};
       customer = await Customer.findOne({
-        ...nameQuery,
+        ownerId,
         name: { $regex: `^${customerId}$`, $options: 'i' },
       });
     }

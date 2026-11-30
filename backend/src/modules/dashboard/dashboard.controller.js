@@ -71,9 +71,22 @@ const getDateFilter = (period = 'today', date) => {
  */
 const getDashboardStats = asyncHandler(async (req, res) => {
   const ownerId = req.user?._id;
-  const matchQuery = {};
-  if (ownerId) matchQuery.ownerId = ownerId;
+  if (!ownerId) {
+    return ApiResponse.success(res, 200, {
+      todayPisaiKg: 0,
+      totalCustomers: 0,
+      pendingDebt: 0,
+      totalExpense: 0,
+      todayEarnings: 0,
+      cashReceived: 0,
+      onlineReceived: 0,
+      growthPercent: 0,
+      todayAdded: 0,
+      todayEntries: 0,
+    }, 'डैशबोर्ड आंकड़े');
+  }
 
+  const matchQuery = { ownerId };
   const startOfDay = getIstStartOfDay();
 
   let entriesToday = [];
@@ -90,26 +103,6 @@ const getDashboardStats = asyncHandler(async (req, res) => {
           { $group: { _id: null, totalPending: { $sum: '$pendingBalance' } } },
         ]),
       ]);
-
-      // Fallback: ONLY if unauthenticated demo mode (!ownerId), check public records
-      if (totalCustCount === 0 && !ownerId) {
-        const fallbackCust = await Customer.countDocuments({});
-        if (fallbackCust > 0) {
-          totalCustCount = fallbackCust;
-          entriesToday = await Entry.find({ createdAt: { $gte: startOfDay } });
-          pendingAgg = await Customer.aggregate([
-            { $group: { _id: null, totalPending: { $sum: '$pendingBalance' } } },
-          ]);
-        }
-      }
-
-      // Fallback: ONLY if unauthenticated demo mode (!ownerId), check public entries
-      if (entriesToday.length === 0 && !ownerId) {
-        const fallbackEntries = await Entry.find({ createdAt: { $gte: startOfDay } });
-        if (fallbackEntries.length > 0) {
-          entriesToday = fallbackEntries;
-        }
-      }
     } catch (e) {
       console.warn('DB stats query warning:', e.message);
     }
@@ -226,7 +219,6 @@ const getEarningsBreakdown = asyncHandler(async (req, res) => {
   const { period = 'today', date } = req.query;
 
   const { match: matchQuery, dateLabel } = getDateFilter(period, date);
-  if (ownerId) matchQuery.ownerId = ownerId;
 
   let periodTitle = 'आज की कुल कमाई';
   if (period === 'weekly' || period === 'week') periodTitle = 'इस हफ्ते की कुल कमाई';
@@ -234,18 +226,28 @@ const getEarningsBreakdown = asyncHandler(async (req, res) => {
   else if (period === 'total') periodTitle = 'अब तक की कुल कमाई';
   else if (date) periodTitle = `${dateLabel} की कुल कमाई`;
 
+  if (!ownerId) {
+    return ApiResponse.success(res, 200, {
+      periodTitle,
+      totalEarnings: 0,
+      totalPisaiKg: 0,
+      totalReceived: 0,
+      cashReceived: 0,
+      onlineReceived: 0,
+      totalPending: 0,
+      customerCount: 0,
+      breakdown: { atta: 0, oil: 0, masala: 0, darra: 0, besan: 0, other: 0 },
+      categories: [],
+      recentEntries: [],
+    }, 'कमाई विवरण');
+  }
+
+  matchQuery.ownerId = ownerId;
+
   let entries = [];
   if (isDbConnected()) {
     try {
       entries = await Entry.find(matchQuery);
-      if (entries.length === 0 && !ownerId) {
-        const fallbackMatch = { ...matchQuery };
-        delete fallbackMatch.ownerId;
-        const fallbackEntries = await Entry.find(fallbackMatch);
-        if (fallbackEntries.length > 0) {
-          entries = fallbackEntries;
-        }
-      }
     } catch (dbErr) {
       console.warn('MongoDB query warning in dashboard:', dbErr.message);
     }
@@ -425,20 +427,32 @@ const getMillingBreakdown = asyncHandler(async (req, res) => {
   const { period = 'today', date } = req.query;
 
   const { match, dateLabel } = getDateFilter(period, date);
-  if (ownerId) match.ownerId = ownerId;
+
+  let periodTitle = 'आज की कुल पिसाई';
+  if (period === 'weekly' || period === 'week') periodTitle = 'इस हफ्ते की कुल पिसाई';
+  else if (period === 'monthly' || period === 'month') periodTitle = 'इस महीने की कुल पिसाई';
+  else if (period === 'total') periodTitle = 'अब तक की कुल पिसाई';
+  else if (date) periodTitle = `${dateLabel} की कुल पिसाई`;
+
+  if (!ownerId) {
+    return ApiResponse.success(res, 200, {
+      periodTitle,
+      totalWeightKg: 0,
+      totalEarnings: 0,
+      totalReceived: 0,
+      customerCount: 0,
+      breakdown: {},
+      categories: [],
+      entries: [],
+    }, 'पिसाई विवरण');
+  }
+
+  match.ownerId = ownerId;
 
   let entries = [];
   if (isDbConnected()) {
     try {
       entries = await Entry.find(match).sort({ createdAt: -1 });
-      if (entries.length === 0 && !ownerId) {
-        const fallbackMatch = { ...match };
-        delete fallbackMatch.ownerId;
-        const fallbackEntries = await Entry.find(fallbackMatch).sort({ createdAt: -1 });
-        if (fallbackEntries.length > 0) {
-          entries = fallbackEntries;
-        }
-      }
     } catch (e) {
       console.warn('Milling query error:', e.message);
     }
@@ -570,9 +584,17 @@ const getMillingBreakdown = asyncHandler(async (req, res) => {
  */
 const getPendingBreakdown = asyncHandler(async (req, res) => {
   const ownerId = req.user?._id;
-  const matchQuery = {};
-  if (ownerId) matchQuery.ownerId = ownerId;
+  if (!ownerId) {
+    return ApiResponse.success(res, 200, {
+      totalPendingAmount: 0,
+      totalDebtorsCount: 0,
+      todayPendingAmount: 0,
+      todayDebtorsCount: 0,
+      debtorsList: [],
+    }, 'बकाया हिसाब विवरण');
+  }
 
+  const matchQuery = { ownerId };
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
 
@@ -594,20 +616,6 @@ const getPendingBreakdown = asyncHandler(async (req, res) => {
           pendingBalance: { $gt: 0 },
         }),
       ]);
-
-      if (pendingEntries.length === 0 && allPendingCustomers.length === 0 && !ownerId) {
-        [pendingEntries, allPendingCustomers] = await Promise.all([
-          Entry.find({
-            $or: [
-              { paymentStatus: { $in: ['UNPAID', 'PARTIAL'] } },
-              { pendingAmount: { $gt: 0 } },
-            ],
-          }).sort({ createdAt: -1 }),
-          Customer.find({
-            pendingBalance: { $gt: 0 },
-          }),
-        ]);
-      }
     } catch (e) {
       console.warn('Pending breakdown query error:', e.message);
     }
@@ -692,14 +700,34 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
   const { period = 'today', date } = req.query;
 
   const { match, dateLabel } = getDateFilter(period, date);
-  if (ownerId) match.ownerId = ownerId;
+
+  if (!ownerId) {
+    return ApiResponse.success(res, 200, {
+      totalCustomers: 0,
+      categories: {
+        atta: 0,
+        darra: 0,
+        dhaniya: 0,
+        chana_besan: 0,
+        oil: 0,
+        haldi: 0,
+        matar_besan: 0,
+        makka_aata: 0,
+        chawal: 0,
+      },
+      customers: [],
+      dateLabel: dateLabel || 'आज',
+    }, 'ग्राहक विवरण');
+  }
+
+  match.ownerId = ownerId;
 
   let entries = [];
   let allCustomersCount = 0;
 
   if (isDbConnected()) {
     try {
-      const custMatch = ownerId ? { ownerId } : {};
+      const custMatch = { ownerId };
       const isPickupQuery = req.query.filter === 'pickup' || req.query.type === 'pickup' || period === 'pickup';
       const query = isPickupQuery
         ? { ...custMatch, isDelivered: false }
@@ -709,18 +737,6 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
         Entry.find(query).sort({ createdAt: -1 }),
         Customer.countDocuments(custMatch),
       ]);
-
-      // Fallback: If no entries found with ownerId, query all entries
-      if (entries.length === 0 && !ownerId) {
-        const fallbackQuery = isPickupQuery
-          ? { isDelivered: false }
-          : { ...match };
-        const fallbackEntries = await Entry.find(fallbackQuery).sort({ createdAt: -1 });
-        if (fallbackEntries.length > 0) {
-          entries = fallbackEntries;
-          allCustomersCount = await Customer.countDocuments({});
-        }
-      }
     } catch (e) {
       console.warn('Customer breakdown query error:', e.message);
     }
@@ -773,11 +789,8 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
   const customerMap = new Map();
 
   if (period === 'total') {
-    const custMatch = ownerId ? { ownerId } : {};
+    const custMatch = { ownerId };
     let allCustomers = await Customer.find(custMatch).sort({ lastVisitDate: -1, createdAt: -1 });
-    if (allCustomers.length === 0 && !ownerId) {
-      allCustomers = await Customer.find({}).sort({ lastVisitDate: -1, createdAt: -1 });
-    }
     for (const c of allCustomers) {
       const { categoryKey, categoryName } = resolveMillingCategory(c.itemType, c.lastMilledItem || c.lastItemMilled);
 
@@ -882,7 +895,18 @@ const getDeliveryHistory = asyncHandler(async (req, res) => {
   const { period = 'today', date } = req.query;
 
   const { match, dateLabel } = getDateFilter(period, date);
-  const custMatch = ownerId ? { ownerId } : {};
+
+  if (!ownerId) {
+    return ApiResponse.success(res, 200, {
+      totalDeliveries: 0,
+      totalWeightKg: 0,
+      totalAmountPaid: 0,
+      periodTitle: dateLabel || 'आज',
+      deliveries: [],
+    }, 'डिलीवरी विवरण');
+  }
+
+  const custMatch = { ownerId };
 
   // For delivery history, query delivered entries
   const deliveryQuery = {
@@ -906,25 +930,6 @@ const getDeliveryHistory = asyncHandler(async (req, res) => {
   if (isDbConnected()) {
     try {
       entries = await Entry.find(deliveryQuery).sort({ handoverDate: -1, createdAt: -1 });
-
-      // Fallback: If no records found with ownerId, query all delivered entries
-      if (entries.length === 0 && !ownerId) {
-        const fallbackMatch = getDateFilter(period, date).match;
-        const fallbackDeliveryQuery = {
-          $or: [{ isDelivered: true }, { millingStatus: 'DELIVERED' }],
-        };
-        if (fallbackMatch.createdAt) {
-          fallbackDeliveryQuery.$and = [
-            {
-              $or: [
-                { handoverDate: fallbackMatch.createdAt },
-                { createdAt: fallbackMatch.createdAt },
-              ],
-            },
-          ];
-        }
-        entries = await Entry.find(fallbackDeliveryQuery).sort({ handoverDate: -1, createdAt: -1 });
-      }
     } catch (e) {
       console.warn('Delivery history query error:', e.message);
     }
