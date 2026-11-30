@@ -168,77 +168,8 @@ const getDeliveryTimestamp = (item) => {
   return 0;
 };
 
-// Reference sample delivered customers as provided in user specification
-const REFERENCE_SAMPLE_DELIVERIES = [
-  {
-    id: 'ref_1',
-    customerName: 'रामलाल',
-    village: 'रामपुर',
-    phone: '9829012345',
-    itemLabel: 'तेल पिराई',
-    weightKg: 50,
-    ratePerKg: 7,
-    totalAmount: 150,
-    amountPaid: 150,
-    pendingAmount: 0,
-    isPaid: true,
-    status: 'ले जा चुके',
-    deliveryTimeStr: 'आज, 11:30 AM',
-    tokenNumber: '1',
-    periodKey: 'today',
-  },
-  {
-    id: 'ref_2',
-    customerName: 'मोहन',
-    village: 'नगला',
-    phone: '9829054321',
-    itemLabel: 'हल्दी पिसाई',
-    weightKg: 20,
-    ratePerKg: 10,
-    totalAmount: 200,
-    amountPaid: 200,
-    pendingAmount: 0,
-    isPaid: true,
-    status: 'ले जा चुके',
-    deliveryTimeStr: 'आज, 1:15 PM',
-    tokenNumber: '2',
-    periodKey: 'today',
-  },
-  {
-    id: 'ref_3',
-    customerName: 'सुरेश',
-    village: 'खेड़ा',
-    phone: '9829098765',
-    itemLabel: 'आटा पिसाई',
-    weightKg: 30,
-    ratePerKg: 3.5,
-    totalAmount: 100,
-    amountPaid: 100,
-    pendingAmount: 0,
-    isPaid: true,
-    status: 'ले जा चुके',
-    deliveryTimeStr: 'कल, 5:40 PM',
-    tokenNumber: '3',
-    periodKey: 'weekly',
-  },
-  {
-    id: 'ref_4',
-    customerName: 'राजेश',
-    village: 'रामपुर',
-    phone: '9829011223',
-    itemLabel: 'दर्रा पिसाई',
-    weightKg: 40,
-    ratePerKg: 3,
-    totalAmount: 120,
-    amountPaid: 0,
-    pendingAmount: 120,
-    isPaid: false,
-    status: 'ले जा चुके',
-    deliveryTimeStr: '22 Nov, 12:10 PM',
-    tokenNumber: '4',
-    periodKey: 'weekly',
-  },
-];
+// Clean empty list for initial state (no dummy records)
+const REFERENCE_SAMPLE_DELIVERIES = [];
 
 export const DeliveryHistoryScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
@@ -383,7 +314,7 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
       return list;
     }
 
-    return REFERENCE_SAMPLE_DELIVERIES;
+    return [];
   })();
 
   // Filter deliveries based on active tab & search query, then sort by arrival sequence
