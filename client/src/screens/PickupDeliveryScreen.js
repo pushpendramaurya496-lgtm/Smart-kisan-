@@ -357,7 +357,7 @@ export const PickupDeliveryScreen = ({ navigation }) => {
       const ts = getCustomerTimestamp(c);
       const timeStr = formatArrivalTime(c) || last.date || 'आज';
       const wt = c.lastMilledWeight || last.weight || last.weightKg || c.totalPisaiKg || 0;
-      const rate = c.ratePerKg || last.rate || 3.5;
+      const rate = Number(c.ratePerKg) || Number(last.rate) || (wt > 0 && totAmt > 0 ? Math.round((totAmt / wt) * 100) / 100 : 3.5);
       const totAmt = c.totalAmount || last.total || last.totalAmount || (wt > 0 ? wt * rate : 0) || c.pendingBalance || 0;
       const paidAmt = c.amountPaid !== undefined ? Number(c.amountPaid) : (last.amountPaid !== undefined ? Number(last.amountPaid) : (totAmt > (c.pendingBalance || 0) ? Math.round((totAmt - (c.pendingBalance || 0)) * 100) / 100 : 0));
 
@@ -394,7 +394,7 @@ export const PickupDeliveryScreen = ({ navigation }) => {
       const ts = getCustomerTimestamp(c);
       const timeStr = formatArrivalTime(c) || c.timeStr || 'आज';
       const wt = c.weightKg || c.totalPisaiKg || (parseInt(c.weight) || 0);
-      const rate = c.ratePerKg || 3.5;
+      const rate = Number(c.ratePerKg) || (wt > 0 && totAmt > 0 ? Math.round((totAmt / wt) * 100) / 100 : 3.5);
       const totAmt = c.totalAmount || (wt > 0 ? wt * rate : 0) || c.pendingBalance || 0;
       const paidAmt = c.amountPaid !== undefined ? Number(c.amountPaid) : (c.history && c.history[0]?.amountPaid !== undefined ? Number(c.history[0].amountPaid) : (totAmt > (c.pendingBalance || 0) ? Math.round((totAmt - (c.pendingBalance || 0)) * 100) / 100 : 0));
 
@@ -572,17 +572,24 @@ export const PickupDeliveryScreen = ({ navigation }) => {
     // Calculate accurate amounts for this delivered order
     const orderWeight = Number(customer.weightKg || customer.totalPisaiKg || 0);
     const orderPending = Number(customer.pendingBalance || 0);
+    const orderRate = Number(
+      customer.ratePerKg ||
+      customer.rate ||
+      (customer.history && customer.history[0]?.rate) ||
+      (customer.totalAmount && orderWeight > 0 ? Math.round((Number(customer.totalAmount) / orderWeight) * 100) / 100 : 0) ||
+      0
+    );
     const orderTotal = Number(
       customer.totalAmount ||
       (customer.history && customer.history[0]?.total) ||
       (customer.history && customer.history[0]?.totalAmount) ||
-      (orderWeight > 0 ? (customer.ratePerKg ? orderWeight * customer.ratePerKg : orderWeight * 3.5) : 0) ||
+      (orderWeight > 0 && orderRate > 0 ? Math.round(orderWeight * orderRate * 100) / 100 : 0) ||
       orderPending ||
       0
     );
     const orderPaid = orderTotal >= orderPending ? (orderTotal - orderPending) : (customer.amountPaid || orderTotal);
     const cropDisplay = getCropDisplay(customer);
-    const itemLabel = customer.lastMilledItem || cropDisplay?.label || 'गेहूं पिसाई';
+    const itemLabel = customer.lastMilledItem || customer.itemLabel || cropDisplay?.label || 'गेहूं पिसाई';
 
     // 1. Mark in backend if connected
     try {
@@ -601,6 +608,7 @@ export const PickupDeliveryScreen = ({ navigation }) => {
         village: customer.village || '',
         phone: customer.phone || '',
         weightKg: orderWeight,
+        ratePerKg: orderRate > 0 ? orderRate : (orderWeight > 0 && orderTotal > 0 ? Math.round((orderTotal / orderWeight) * 100) / 100 : 0),
         itemLabel: itemLabel,
         totalAmount: orderTotal > 0 ? orderTotal : (orderPaid + orderPending),
         amountPaid: orderTotal > 0 ? orderTotal : orderPaid,
@@ -614,6 +622,7 @@ export const PickupDeliveryScreen = ({ navigation }) => {
         village: customer.village || '',
         phone: customer.phone || '',
         weightKg: orderWeight,
+        ratePerKg: orderRate > 0 ? orderRate : (orderWeight > 0 && orderTotal > 0 ? Math.round((orderTotal / orderWeight) * 100) / 100 : 0),
         itemLabel: itemLabel,
         totalAmount: orderTotal > 0 ? orderTotal : (orderPaid + orderPending),
         amountPaid: orderTotal > 0 ? orderTotal : orderPaid,

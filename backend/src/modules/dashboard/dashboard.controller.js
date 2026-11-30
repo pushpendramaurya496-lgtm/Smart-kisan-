@@ -804,8 +804,18 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
         category: categoryName,
         categoryKey,
         itemType: c.itemType || categoryKey.toUpperCase(),
+        itemLabel: c.lastMilledItem || c.lastItemMilled || categoryName,
         lastMilledItem: c.lastMilledItem || c.lastItemMilled || categoryName,
         weight: `${c.totalWeightMilledKg || 0} KG`,
+        weightKg: Number(c.totalWeightMilledKg) || Number(c.lastMilledWeight) || 0,
+        ratePerKg: (Number(c.lastMilledWeight) > 0 && Number(c.totalBilledAmount) > 0)
+          ? Math.round((Number(c.totalBilledAmount) / Number(c.lastMilledWeight)) * 100) / 100
+          : 0,
+        rate: (Number(c.lastMilledWeight) > 0 && Number(c.totalBilledAmount) > 0)
+          ? Math.round((Number(c.totalBilledAmount) / Number(c.lastMilledWeight)) * 100) / 100
+          : 0,
+        totalAmount: Number(c.totalBilledAmount) || 0,
+        amountPaid: Number(c.totalPaidAmount) || 0,
         amount: (c.pendingBalance || 0) > 0 ? 'बाकी' : 'चुकाया',
         isPending: (c.pendingBalance || 0) > 0,
         pendingBalance: c.pendingBalance || 0,
@@ -841,10 +851,15 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
           category: categoryName,
           categoryKey,
           itemType: e.itemType || 'WHEAT',
+          itemLabel: e.itemLabel || categoryName,
           lastMilledItem: e.itemLabel || categoryName,
           totalWeightKg: Number(e.weightKg) || 0,
           weightKg: Number(e.weightKg) || 0,
           weight: `${e.weightKg || 0} KG`,
+          ratePerKg: Number(e.ratePerKg) || 0,
+          rate: Number(e.ratePerKg) || 0,
+          totalAmount: Number(e.totalAmount) || 0,
+          amountPaid: Number(e.amountPaid) || 0,
           amount: pAmt > 0 ? 'बाकी' : 'चुकाया',
           isPending: pAmt > 0,
           pendingBalance: pAmt,
@@ -859,9 +874,16 @@ const getCustomersBreakdown = asyncHandler(async (req, res) => {
       } else {
         const item = customerMap.get(cId);
         item.totalWeightKg += Number(e.weightKg) || 0;
+        item.weightKg = item.totalWeightKg;
         item.weight = `${item.totalWeightKg} KG`;
         item.totalOrdersCount += 1;
         item.pendingBalance += pAmt;
+        item.totalAmount = (item.totalAmount || 0) + (Number(e.totalAmount) || 0);
+        item.amountPaid = (item.amountPaid || 0) + (Number(e.amountPaid) || 0);
+        if (item.totalWeightKg > 0 && item.totalAmount > 0) {
+          item.ratePerKg = Math.round((item.totalAmount / item.totalWeightKg) * 100) / 100;
+          item.rate = item.ratePerKg;
+        }
         if (item.pendingBalance > 0) {
           item.amount = 'बाकी';
           item.isPending = true;

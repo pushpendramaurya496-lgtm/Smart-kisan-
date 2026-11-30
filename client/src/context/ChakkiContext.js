@@ -748,6 +748,7 @@ export const ChakkiProvider = ({ children }) => {
     village = '',
     phone = '',
     weightKg = 0,
+    ratePerKg = 0,
     itemLabel = 'गेहूं पिसाई',
     amountPaid = 0,
     pendingAmount = 0,
@@ -758,6 +759,7 @@ export const ChakkiProvider = ({ children }) => {
     const pend = Number(pendingAmount) || 0;
     const wt = Number(weightKg) || 0;
     const tot = Number(totalAmount) || (paid + pend);
+    const computedRate = Number(ratePerKg) > 0 ? Number(ratePerKg) : (wt > 0 && tot > 0 ? Math.round((tot / wt) * 100) / 100 : 0);
 
     // Resolve real customer info if customerName is missing or looks like an ID
     let realName = customerName;
@@ -794,6 +796,7 @@ export const ChakkiProvider = ({ children }) => {
       village: realVillage,
       phone: realPhone,
       weightKg: wt,
+      ratePerKg: computedRate,
       itemLabel: realItem,
       totalAmount: tot > 0 ? tot : (paid > 0 ? paid : 0),
       amountPaid: paid > 0 ? paid : (tot > 0 ? tot : 0),

@@ -91,7 +91,16 @@ const resolveCustomerInfo = (item, contextCustomers = []) => {
     village = '';
   }
   if (!itemLabel) {
-    itemLabel = weight > 0 ? 'गेहूं (पिसाई)' : 'खाता बकाया भुगतान';
+    const rawType = String(item.itemType || '').toUpperCase();
+    if (rawType === 'CHANA_BESAN' || rawType.includes('CHANA')) itemLabel = 'चना बेसन';
+    else if (rawType === 'DARRA') itemLabel = 'दर्रा पिसाई';
+    else if (rawType === 'OIL') itemLabel = 'सरसों तेल पिराई';
+    else if (rawType === 'CHAWAL') itemLabel = 'चावल पिसाई';
+    else if (rawType === 'MATAR_BESAN') itemLabel = 'मटर बेसन';
+    else if (rawType === 'DHANIYA') itemLabel = 'धनिया पिसाई';
+    else if (rawType === 'MASALA') itemLabel = 'मसाला पिसाई';
+    else if (rawType === 'MAKKA_AATA') itemLabel = 'मक्का आटा';
+    else itemLabel = weight > 0 ? 'गेहूं पिसाई' : 'खाता बकाया भुगतान';
   }
 
   return { customerName: name, village, phone, itemLabel };
@@ -207,7 +216,18 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
       if (Array.isArray(freshLocal) && freshLocal.length > 0) {
         const seen = new Set();
         const combined = [];
-        // Fresh local delivered items at the FRONT (highest priority at top!)
+        // Map backend items for authoritative property reconciliation
+        const backendMap = new Map();
+        list.forEach((dbItem) => {
+          const name = (dbItem.customerName || '').trim().toLowerCase();
+          const wt = Number(dbItem.weightKg) || 0;
+          const key = `${name}_${wt}`;
+          const id = String(dbItem.id || dbItem.customerId || '');
+          backendMap.set(key, dbItem);
+          if (id) backendMap.set(id, dbItem);
+        });
+
+        // Fresh local delivered items at FRONT, merged with authoritative backend data
         freshLocal.forEach((ld) => {
           const name = (ld.customerName || '').trim().toLowerCase();
           const wt = Number(ld.weightKg) || 0;
@@ -216,7 +236,8 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
           if (!seen.has(key)) {
             seen.add(key);
             if (id) seen.add(id);
-            combined.push(ld);
+            const matchedBackend = backendMap.get(id) || backendMap.get(key);
+            combined.push(matchedBackend ? { ...ld, ...matchedBackend } : ld);
           }
         });
         list.forEach((dbItem) => {
@@ -740,44 +761,77 @@ export const DeliveryHistoryScreen = ({ navigation }) => {
               </View>
 
               {/* Bill & Delivery Breakdown */}
-              <View style={styles.modalBreakdownBox}>
-                <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Item / Milling:' : 'फसल / पिसाई:'}</Text>
-                  <Text style={styles.modalDetailVal}>{localizeItemName(selectedRecord.itemLabel, language)}</Text>
-                </View>
-                <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Total Weight:' : 'कुल वजन:'}</Text>
-                  <Text style={styles.modalDetailVal}>{formatCleanNum(selectedRecord.weightKg)} KG</Text>
-                </View>
-                <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Rate per KG:' : 'प्रति किलो दर:'}</Text>
-                  <Text style={styles.modalDetailVal}>₹{formatCleanNum(selectedRecord.ratePerKg || 3)} / KG</Text>
-                </View>
-                <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Total Bill:' : 'कुल बिल राशि:'}</Text>
-                  <Text style={styles.modalDetailValBold}>₹{formatCleanNum(selectedRecord.totalAmount)}</Text>
-                </View>
-                <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Amount Paid:' : 'जमा किया गया:'}</Text>
-                  <Text style={[styles.modalDetailVal, { color: '#15803D' }]}>
-                    ₹{formatCleanNum(selectedRecord.amountPaid || (selectedRecord.isPaid ? selectedRecord.totalAmount : 0))}
-                  </Text>
-                </View>
-                <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Remaining Due:' : 'शेष बाकी:'}</Text>
-                  <Text style={[styles.modalDetailValBold, { color: selectedRecord.pendingAmount > 0 ? '#DC2626' : '#15803D' }]}>
-                    ₹{formatCleanNum(selectedRecord.pendingAmount || 0)}
-                  </Text>
-                </View>
-                <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Delivery Time:' : 'डिलीवरी समय:'}</Text>
-                  <Text style={styles.modalDetailVal}>{localizeTimeStr(selectedRecord.deliveryTimeStr || (isEnglish ? 'Today' : 'आज'), language)}</Text>
-                </View>
-                <View style={styles.modalDetailRow}>
-                  <Text style={styles.modalDetailLabel}>{isEnglish ? 'Token #:' : 'टोकन नंबर:'}</Text>
-                  <Text style={styles.modalDetailVal}>#{selectedRecord.tokenNumber || '1'}</Text>
-                </View>
-              </View>
+              {(() => {
+                const modalWeight = Number(selectedRecord.weightKg) || 0;
+                let modalRate = Number(selectedRecord.ratePerKg) || 0;
+                let modalTotal = Number(selectedRecord.totalAmount) || 0;
+
+                // If rate is missing or 0, compute from totalBill / weight
+                if (modalRate <= 0 && modalWeight > 0 && modalTotal > 0) {
+                  modalRate = Math.round((modalTotal / modalWeight) * 100) / 100;
+                }
+
+                // If totalBill is missing or 0, compute from weight * rate
+                if (modalTotal <= 0 && modalWeight > 0 && modalRate > 0) {
+                  modalTotal = Math.round(modalWeight * modalRate * 100) / 100;
+                }
+
+                // Mathematical consistency: guarantee rate * weight === totalBill exactly
+                if (modalWeight > 0 && modalRate > 0 && modalTotal > 0) {
+                  const expected = Math.round(modalWeight * modalRate * 100) / 100;
+                  if (modalTotal !== expected) {
+                    modalRate = Math.round((modalTotal / modalWeight) * 100) / 100;
+                  }
+                }
+
+                const modalPaid = Number(selectedRecord.amountPaid) !== undefined && Number(selectedRecord.amountPaid) > 0
+                  ? Number(selectedRecord.amountPaid)
+                  : (selectedRecord.isPaid ? modalTotal : 0);
+                const modalPending = Number(selectedRecord.pendingAmount) !== undefined
+                  ? Number(selectedRecord.pendingAmount)
+                  : Math.max(0, modalTotal - modalPaid);
+
+                return (
+                  <View style={styles.modalBreakdownBox}>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>{isEnglish ? 'Item / Milling:' : 'फसल / पिसाई:'}</Text>
+                      <Text style={styles.modalDetailVal}>{localizeItemName(selectedRecord.itemLabel, language)}</Text>
+                    </View>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>{isEnglish ? 'Total Weight:' : 'कुल वजन:'}</Text>
+                      <Text style={styles.modalDetailVal}>{formatCleanNum(modalWeight)} KG</Text>
+                    </View>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>{isEnglish ? 'Rate per KG:' : 'प्रति किलो दर:'}</Text>
+                      <Text style={styles.modalDetailVal}>₹{formatCleanNum(modalRate)} / KG</Text>
+                    </View>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>{isEnglish ? 'Total Bill:' : 'कुल बिल राशि:'}</Text>
+                      <Text style={styles.modalDetailValBold}>₹{formatCleanNum(modalTotal)}</Text>
+                    </View>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>{isEnglish ? 'Amount Paid:' : 'जमा किया गया:'}</Text>
+                      <Text style={[styles.modalDetailVal, { color: '#15803D' }]}>
+                        ₹{formatCleanNum(modalPaid)}
+                      </Text>
+                    </View>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>{isEnglish ? 'Remaining Due:' : 'शेष बाकी:'}</Text>
+                      <Text style={[styles.modalDetailValBold, { color: modalPending > 0 ? '#DC2626' : '#15803D' }]}>
+                        ₹{formatCleanNum(modalPending)}
+                      </Text>
+                    </View>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>{isEnglish ? 'Delivery Time:' : 'डिलीवरी समय:'}</Text>
+                      <Text style={styles.modalDetailVal}>{localizeTimeStr(selectedRecord.deliveryTimeStr || (isEnglish ? 'Today' : 'आज'), language)}</Text>
+                    </View>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>{isEnglish ? 'Token #:' : 'टोकन नंबर:'}</Text>
+                      <Text style={styles.modalDetailVal}>#{selectedRecord.tokenNumber || '1'}</Text>
+                    </View>
+                  </View>
+                );
+              })()}
 
               {/* Action Buttons */}
               <View style={styles.modalActionsRow}>

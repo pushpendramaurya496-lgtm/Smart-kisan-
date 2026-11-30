@@ -298,7 +298,8 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
     const custName = customer.name || 'किसान ग्राहक';
     const wt = Number(customer.totalPisaiKg || customer.weightKg || 0);
     const itemLabel = customer.lastMilledItem || customer.category || 'गेहूं पिसाई';
-    const orderTotal = Number(customer.totalAmount || (wt > 0 ? wt * 3.5 : 0)) || amt;
+    const r = Number(customer.ratePerKg) || (wt > 0 && customer.totalAmount ? Math.round((Number(customer.totalAmount) / wt) * 100) / 100 : 0);
+    const orderTotal = Number(customer.totalAmount || (wt > 0 && r > 0 ? Math.round(wt * r * 100) / 100 : 0)) || amt;
 
     if (recordCustomerPayment) {
       recordCustomerPayment({
@@ -316,6 +317,7 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
         village: customer.village || '',
         phone: customer.phone || '',
         weightKg: wt,
+        ratePerKg: r,
         itemLabel: itemLabel,
         totalAmount: orderTotal,
         amountPaid: amt,
@@ -329,6 +331,7 @@ export const CustomerDashboardScreen = ({ navigation, route }) => {
         village: customer.village || '',
         phone: customer.phone || '',
         weightKg: wt,
+        ratePerKg: r,
         itemLabel: itemLabel,
         totalAmount: orderTotal,
         amountPaid: amt,
