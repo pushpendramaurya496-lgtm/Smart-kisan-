@@ -186,9 +186,9 @@ export const PendingBalanceDashboardScreen = ({ navigation }) => {
     });
   });
 
-  // 2. Always merge / overlay context customers with pending balance > 0
+  // 2. Only merge unsynced local draft customers with pending balance > 0
   (contextCustomers || [])
-    .filter((c) => (Number(c.pendingBalance) || 0) > 0)
+    .filter((c) => (Number(c.pendingBalance) || 0) > 0 && (c.needsSync || String(c.id || c._id || '').startsWith('cust_')))
     .forEach((c) => {
       const key = getCustomerDedupKey(c);
       const wt = Number(c.totalPisaiKg || c.weightKg || (c.history && (c.history[0]?.weightKg || parseFloat(c.history[0]?.weight))) || 0);

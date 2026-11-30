@@ -247,8 +247,10 @@ export const TotalCustomerDashboardScreen = ({ navigation }) => {
     });
   }
 
-  // 2. Always merge local context customers so newly added customers show immediately
-  (contextCustomers || []).forEach((c) => {
+  // 2. Only merge unsynced local draft customers added offline/in-session
+  (contextCustomers || [])
+    .filter((c) => c && (c.needsSync || String(c.id || c._id || '').startsWith('cust_')))
+    .forEach((c) => {
     const key = getCustomerDedupKey(c);
     const lastMilled = (c.lastMilledItem || c.lastItemMilled || (c.history && c.history[0]?.itemLabel) || (c.history && c.history[0]?.item) || '').toString();
     const meta = resolveCategoryMeta(c.itemType, lastMilled);

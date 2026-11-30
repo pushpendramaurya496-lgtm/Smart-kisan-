@@ -91,18 +91,18 @@ const getDashboardStats = asyncHandler(async (req, res) => {
 
   let entriesToday = [];
   let totalCustCount = 0;
-  let pendingAgg = [];
+  let pendingDebt = 0;
 
   if (isDbConnected()) {
     try {
-      [entriesToday, totalCustCount, pendingAgg] = await Promise.all([
+      const [entriesTodayRes, totalCustCountRes, pendingCusts] = await Promise.all([
         Entry.find({ ...matchQuery, createdAt: { $gte: startOfDay } }),
         Customer.countDocuments(matchQuery),
-        Customer.aggregate([
-          { $match: matchQuery },
-          { $group: { _id: null, totalPending: { $sum: '$pendingBalance' } } },
-        ]),
+        Customer.find(matchQuery, { pendingBalance: 1 }),
       ]);
+      entriesToday = entriesTodayRes || [];
+      totalCustCount = totalCustCountRes || 0;
+      pendingDebt = (pendingCusts || []).reduce((sum, c) => sum + (Number(c.pendingBalance) || 0), 0);
     } catch (e) {
       console.warn('DB stats query warning:', e.message);
     }
@@ -193,7 +193,6 @@ const getDashboardStats = asyncHandler(async (req, res) => {
 
   // Total customer count increments on every new customer registered and repeat customer visit
   const totalCustomers = Math.max(totalCustCount || 0, entriesToday.length || 0) + todayRepeatVisits;
-  const pendingDebt = pendingAgg.length > 0 && pendingAgg[0].totalPending ? Number(pendingAgg[0].totalPending) : 0;
   const totalExpense = 0;
 
   return ApiResponse.success(res, 200, {
@@ -518,6 +517,7 @@ const getMillingBreakdown = asyncHandler(async (req, res) => {
         ledgerMatch['ledgerHistory.date'] = match.createdAt;
       }
       const debtAgg = await Customer.aggregate([
+        { $match: { ownerId } },
         { $unwind: '$ledgerHistory' },
         { $match: ledgerMatch },
         {

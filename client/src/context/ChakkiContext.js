@@ -146,8 +146,14 @@ export const ChakkiProvider = ({ children }) => {
       ]);
 
       // If backend returned authoritative customers, sync local state and storage without dropping local additions
-      if (liveCustData && Array.isArray(liveCustData.customers) && liveCustData.customers.length > 0) {
+      if (liveCustData && Array.isArray(liveCustData.customers)) {
         setCustomers((prevCustomers) => {
+          // If backend returns empty customers array for this owner, clear old local customers!
+          if (liveCustData.customers.length === 0) {
+            StorageService.saveCustomers([]);
+            return [];
+          }
+
           const backendIds = new Set(liveCustData.customers.map(c => String(c.id || c._id || c.customerId)));
           const backendNames = new Set(liveCustData.customers.map(c => (c.name || '').trim().toLowerCase()));
 
@@ -215,6 +221,9 @@ export const ChakkiProvider = ({ children }) => {
 
   const loadInitialData = async () => {
     try {
+      // Clean up legacy shared global storage
+      await StorageService.cleanLegacyData();
+
       const savedLang = await AsyncStorage.getItem('@chakki_language');
       if (savedLang === 'en' || savedLang === 'hi') {
         setLanguageState(savedLang);
@@ -224,6 +233,13 @@ export const ChakkiProvider = ({ children }) => {
       const savedPhone = await AsyncStorage.getItem('@chakki_login_phone');
       const savedPhoto = await AsyncStorage.getItem('@chakki_profile_photo');
       const savedToken = await AsyncStorage.getItem('@chakki_token');
+
+      // Set active user for partitioned local storage
+      if (savedPhone) {
+        StorageService.setActiveUser(savedPhone);
+      } else {
+        StorageService.setActiveUser('');
+      }
 
       let u = null;
       // Only restore user session if not explicitly logged out
@@ -273,7 +289,7 @@ export const ChakkiProvider = ({ children }) => {
     const loadedCustomers = await StorageService.getCustomers();
     setCustomers(loadedCustomers);
     
-    // Immediately calculate initial local stats so the screen never flashes zeros
+    // Initial stats for current scoped user
     const initialStats = calculateOfflineStatsFromCustomers(loadedCustomers, persistedStats);
     setStats(initialStats);
 
@@ -310,9 +326,14 @@ export const ChakkiProvider = ({ children }) => {
           ...(user?.defaultRates || {}),
         },
       };
+      if (effectivePhone) {
+        StorageService.setActiveUser(effectivePhone);
+      }
+
       // Clear old device customer and stats cache if different user or fresh profile
       if (user?.isNewUser || !user?.isProfileCompleted || (savedPhone && effectivePhone && savedPhone !== effectivePhone)) {
         await StorageService.clearAllCustomers();
+        await StorageService.cleanLegacyData();
         await AsyncStorage.removeItem(STATS_STORAGE_KEY);
         setCustomers([]);
         setStats({
@@ -815,11 +836,26 @@ export const ChakkiProvider = ({ children }) => {
   const logoutUser = async () => {
     try {
       await AuthApiService.logout();
+      await StorageService.clearAllCustomers();
+      await StorageService.cleanLegacyData();
+      StorageService.setActiveUser('');
+      await AsyncStorage.removeItem(STATS_STORAGE_KEY);
       await AsyncStorage.removeItem('@chakki_user');
       await AsyncStorage.removeItem('@chakki_token');
       await AsyncStorage.removeItem('@chakki_login_phone');
       await AsyncStorage.removeItem('@chakki_saved_mpin');
       await AsyncStorage.setItem('@chakki_is_logged_in', 'false');
+      setCustomers([]);
+      setStats({
+        todayEarnings: 0,
+        todayPisaiKg: 0,
+        totalCustomers: 0,
+        todayEntries: 0,
+        pendingDebt: 0,
+        totalExpense: 0,
+        growthPercent: 0,
+        todayAdded: 0,
+      });
       setCurrentUser(null);
     } catch (e) {
       console.warn('Logout error in context:', e);
