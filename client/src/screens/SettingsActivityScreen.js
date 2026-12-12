@@ -574,7 +574,7 @@ export const SettingsActivityScreen = ({ navigation }) => {
       subtitle: t('menuAboutSub'),
       icon: InfoOutlineIcon,
       action: () => navigation.navigate('AboutFounder'),
-      keywords: 'about info version chakki smart ai kisan sathi bare me jankari founder anish maurya ashutosh mishra',
+      keywords: 'about info version chakki smart ai kisan sathi bare me jankari founder anish maurya ashutosh mishra pushpendra maurya',
     },
   ];
 

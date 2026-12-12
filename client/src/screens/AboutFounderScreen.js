@@ -16,11 +16,96 @@ import { useChakki } from '../context/ChakkiContext';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-// 1. High-Definition Portrait of Anish Maurya (Updated Portrait Photo)
+// 1. High-Definition Portrait of Anish Maurya
 const anishMauryaImg = require('../../assets/images/WhatsApp Image 2026-12-12 at 12.56.21 PM.jpeg');
 
-// 2. High-Definition Portrait of Ashutosh Mishra (Updated Portrait Photo)
+// 2. High-Definition Portrait of Ashutosh Mishra
 const ashutoshMishraImg = require('../../assets/images/WhatsApp Image 2026-12-12 at 12.34.37 PM.jpeg');
+
+// 3. High-Definition Portrait of Pushpendra Maurya
+const pushpendraMauryaImg = require('../../assets/images/WhatsApp Image 2026-12-12 at 1.20.24 PM.jpeg');
+
+const FOUNDERS = [
+  {
+    id: 'ashutosh',
+    name: 'Ashutosh Mishra',
+    image: ashutoshMishraImg,
+    gradient: ['#0B2559', '#083E9E', '#005CE6'],
+    pill: 'Co-Founder & CEO',
+    role: 'Chief Executive Officer (CEO)',
+    platformTitle: 'Chakki Smart AI',
+    platformSub: 'Vision, Strategy & Product Growth',
+    bioSegments: [
+      { text: 'Ashutosh', style: 'bold' },
+      { text: ' leads the overall ' },
+      { text: 'vision', style: 'highlight' },
+      { text: ', strategic direction, and growth of ' },
+      { text: 'Chakki Smart AI', style: 'highlight' },
+      { text: '. He is responsible for driving business strategy, product development, key decision-making, and long-term expansion. He oversees the company\'s overall direction, builds strategic relationships, and ensures the platform\'s vision is translated into sustainable business growth.' },
+    ],
+    details: [
+      { icon: '👤', label: 'Name', value: 'Ashutosh Mishra' },
+      { icon: '⭐', label: 'Designation', value: 'Co-Founder & CEO' },
+      { icon: '💼', label: 'Role', value: 'Strategy & Vision' },
+      { icon: '📈', label: 'Specialization', value: 'Product & Growth' },
+      { icon: '🏢', label: 'Platform', value: 'Chakki Smart AI' },
+      { icon: '🚀', label: 'Focus', value: 'Long-Term Expansion' },
+    ],
+  },
+  {
+    id: 'anish',
+    name: 'Anish Maurya',
+    image: anishMauryaImg,
+    gradient: ['#001F5C', '#003399', '#0052CC'],
+    pill: 'Co-Founder & COO',
+    role: 'Chief Operating Officer (COO)',
+    platformTitle: 'Aata Chakki',
+    platformSub: 'Operations, Partnerships & Growth',
+    bioSegments: [
+      { text: 'Anish', style: 'bold' },
+      { text: ' heads ' },
+      { text: 'business development', style: 'highlight' },
+      { text: ', strategic partnerships, and daily operations at ' },
+      { text: 'Aata Chakki', style: 'highlight' },
+      { text: '. He focuses on building key industry alliances, onboarding partners, streamlining operational workflows, and ensuring smooth on-ground execution and user satisfaction as the platform grows.' },
+    ],
+    details: [
+      { icon: '👤', label: 'Name', value: 'Anish Maurya' },
+      { icon: '⭐', label: 'Designation', value: 'Co-Founder & COO' },
+      { icon: '💼', label: 'Role', value: 'Operations Head' },
+      { icon: '🤝', label: 'Specialization', value: 'Partnerships' },
+      { icon: '🏢', label: 'Platform', value: 'Aata Chakki' },
+      { icon: '🚀', label: 'Focus', value: 'Growth & Execution' },
+    ],
+  },
+  {
+    id: 'pushpendra',
+    name: 'Pushpendra Maurya',
+    image: pushpendraMauryaImg,
+    gradient: ['#0B2559', '#083E9E', '#005CE6'],
+    pill: 'Founder & CTO',
+    role: 'Chief Technology Officer (CTO)',
+    platformTitle: 'Chakki Smart AI',
+    platformSub: 'Engineering, Infrastructure & Security',
+    bioSegments: [
+      { text: 'As the Founder and CTO of ' },
+      { text: 'Chakki Smart AI', style: 'highlight' },
+      { text: ', ' },
+      { text: 'Pushpendra', style: 'bold' },
+      { text: ' conceptualized and architected the core mobile platform from the ground up. He leads all ' },
+      { text: 'product engineering', style: 'highlight' },
+      { text: ', backend infrastructure, platform security, and technical innovation to deliver a fast, seamless, and reliable user experience.' },
+    ],
+    details: [
+      { icon: '👤', label: 'Name', value: 'Pushpendra Maurya' },
+      { icon: '⭐', label: 'Designation', value: 'Founder & CTO' },
+      { icon: '💻', label: 'Role', value: 'Core Architecture' },
+      { icon: '🛡️', label: 'Specialization', value: 'Engineering & Security' },
+      { icon: '🏢', label: 'Platform', value: 'Chakki Smart AI' },
+      { icon: '⚡', label: 'Focus', value: 'Technical Innovation' },
+    ],
+  },
+];
 
 export const AboutFounderScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
@@ -74,7 +159,7 @@ export const AboutFounderScreen = ({ navigation }) => {
       </LinearGradient>
 
       {/* ======================================================== */}
-      {/* 2. SCROLLABLE PROFILES (BOTH FOUNDERS ONE AFTER ANOTHER) */}
+      {/* 2. SCROLLABLE PROFILES (ALL FOUNDERS ONE AFTER ANOTHER)  */}
       {/* ======================================================== */}
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -83,271 +168,112 @@ export const AboutFounderScreen = ({ navigation }) => {
           { paddingBottom: bottomSafePadding + 40 },
         ]}
       >
-        {/* ====================================================== */}
-        {/* FOUNDER 1: ASHUTOSH MISHRA (CO-FOUNDER & CEO)          */}
-        {/* ====================================================== */}
-        <View style={styles.founderBlock}>
-          {/* Hero Gradient Card */}
-          <LinearGradient
-            colors={['#0B2559', '#083E9E', '#005CE6']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.heroCardGradient}
-          >
-            <View style={styles.heroRow}>
-              {/* Left: HD Portrait */}
-              <View style={styles.portraitContainer}>
-                <Image
-                  source={ashutoshMishraImg}
-                  style={styles.portraitImg}
-                  resizeMode="cover"
-                />
+        {FOUNDERS.map((founder, index) => (
+          <React.Fragment key={founder.id}>
+            {index > 0 && (
+              <View style={styles.founderDividerRow}>
+                <View style={styles.dividerLine} />
+                <View style={styles.dividerBadge}>
+                  <Text style={styles.dividerBadgeText}>✦ CO-LEADERSHIP ✦</Text>
+                </View>
+                <View style={styles.dividerLine} />
               </View>
+            )}
 
-              {/* Right: Info */}
-              <View style={styles.heroInfoCol}>
-                <View style={styles.aiBadgeRow}>
-                  <View style={styles.aiBadgeBox}>
-                    <Text style={styles.aiBadgeText}>AI</Text>
+            <View style={styles.founderBlock}>
+              {/* Hero Gradient Card */}
+              <LinearGradient
+                colors={founder.gradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.heroCardGradient}
+              >
+                <View style={styles.heroRow}>
+                  {/* Left: HD Portrait */}
+                  <View style={styles.portraitContainer}>
+                    <Image
+                      source={founder.image}
+                      style={styles.portraitImg}
+                      resizeMode="cover"
+                    />
+                  </View>
+
+                  {/* Right: Info */}
+                  <View style={styles.heroInfoCol}>
+                    <View style={styles.aiBadgeRow}>
+                      <View style={styles.aiBadgeBox}>
+                        <Text style={styles.aiBadgeText}>AI</Text>
+                      </View>
+                    </View>
+
+                    <Text style={styles.founderNameText}>{founder.name}</Text>
+
+                    <View style={styles.founderPill}>
+                      <Text style={styles.crownEmoji}>👑</Text>
+                      <Text style={styles.founderPillText}>{founder.pill}</Text>
+                    </View>
+
+                    <View style={styles.roleRow}>
+                      <Text style={styles.roleIcon}>⚙️</Text>
+                      <Text style={[styles.roleText, { flexShrink: 1 }]}>{founder.role}</Text>
+                    </View>
+
+                    <View style={styles.supernovaRow}>
+                      <Text style={styles.supernovaStar}>★</Text>
+                      <View style={{ flexShrink: 1 }}>
+                        <Text style={styles.supernovaTitle}>{founder.platformTitle}</Text>
+                        <Text style={styles.supernovaSub}>{founder.platformSub}</Text>
+                      </View>
+                    </View>
+                  </View>
+                </View>
+              </LinearGradient>
+
+              {/* White Card: Bio & Details */}
+              <View style={styles.detailsCardWhite}>
+                <View style={styles.sectionTitleRow}>
+                  <View style={styles.sectionIconBox}>
+                    <Text style={styles.sectionIconText}>👤</Text>
+                  </View>
+                  <View>
+                    <Text style={styles.sectionTitle}>
+                      {isHindi ? `परिचय • ${founder.name}` : `About ${founder.name}`}
+                    </Text>
+                    <View style={styles.blueBar} />
                   </View>
                 </View>
 
-                <Text style={styles.founderNameText}>Ashutosh Mishra</Text>
-
-                <View style={styles.founderPill}>
-                  <Text style={styles.crownEmoji}>👑</Text>
-                  <Text style={styles.founderPillText}>Co-Founder & CEO</Text>
-                </View>
-
-                <View style={styles.roleRow}>
-                  <Text style={styles.roleIcon}>⚙️</Text>
-                  <Text style={[styles.roleText, { flexShrink: 1 }]}>Chief Executive Officer (CEO)</Text>
-                </View>
-
-                <View style={styles.supernovaRow}>
-                  <Text style={styles.supernovaStar}>★</Text>
-                  <View style={{ flexShrink: 1 }}>
-                    <Text style={styles.supernovaTitle}>Chakki Smart AI</Text>
-                    <Text style={styles.supernovaSub}>Vision, Strategy & Product Growth</Text>
-                  </View>
-                </View>
-              </View>
-            </View>
-          </LinearGradient>
-
-          {/* White Card: Bio & Details for Ashutosh Mishra */}
-          <View style={styles.detailsCardWhite}>
-            <View style={styles.sectionTitleRow}>
-              <View style={styles.sectionIconBox}>
-                <Text style={styles.sectionIconText}>👤</Text>
-              </View>
-              <View>
-                <Text style={styles.sectionTitle}>
-                  {isHindi ? 'परिचय • Ashutosh Mishra' : 'About Ashutosh Mishra'}
+                <Text style={styles.bioText}>
+                  {founder.bioSegments.map((seg, segIdx) => {
+                    const segStyle = seg.style === 'bold'
+                      ? styles.boldText
+                      : seg.style === 'highlight'
+                        ? styles.highlightText
+                        : undefined;
+                    return (
+                      <Text key={segIdx} style={segStyle}>
+                        {seg.text}
+                      </Text>
+                    );
+                  })}
                 </Text>
-                <View style={styles.blueBar} />
-              </View>
-            </View>
 
-            <Text style={styles.bioText}>
-              <Text style={styles.boldText}>Ashutosh</Text> leads the overall{' '}
-              <Text style={styles.highlightText}>vision</Text>, strategic direction, and growth of{' '}
-              <Text style={styles.highlightText}>Chakki Smart AI</Text>. He is responsible for
-              driving business strategy, product development, key decision-making, and long-term
-              expansion. He oversees the company's overall direction, builds strategic
-              relationships, and ensures the platform's vision is translated into sustainable
-              business growth.
-            </Text>
-
-            {/* 6 Grid items */}
-            <View style={styles.gridContainer}>
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>👤</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Name</Text>
-                  <Text style={styles.gridVal}>Ashutosh Mishra</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>⭐</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Designation</Text>
-                  <Text style={styles.gridVal}>Co-Founder & CEO</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>💼</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Role</Text>
-                  <Text style={styles.gridVal}>Strategy & Vision</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>📈</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Specialization</Text>
-                  <Text style={styles.gridVal}>Product & Growth</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>🏢</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Platform</Text>
-                  <Text style={styles.gridVal}>Chakki Smart AI</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>🚀</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Focus</Text>
-                  <Text style={styles.gridVal}>Long-Term Expansion</Text>
+                {/* 6 Grid items */}
+                <View style={styles.gridContainer}>
+                  {founder.details.map((item) => (
+                    <View key={item.label} style={styles.gridCard}>
+                      <Text style={styles.gridIcon}>{item.icon}</Text>
+                      <View style={styles.gridCol}>
+                        <Text style={styles.gridLabel}>{item.label}</Text>
+                        <Text style={styles.gridVal}>{item.value}</Text>
+                      </View>
+                    </View>
+                  ))}
                 </View>
               </View>
             </View>
-          </View>
-        </View>
-
-        {/* Divider Between Founders */}
-        <View style={styles.founderDividerRow}>
-          <View style={styles.dividerLine} />
-          <View style={styles.dividerBadge}>
-            <Text style={styles.dividerBadgeText}>✦ CO-LEADERSHIP ✦</Text>
-          </View>
-          <View style={styles.dividerLine} />
-        </View>
-
-        {/* ====================================================== */}
-        {/* FOUNDER 2: ANISH MAURYA (CO-FOUNDER & COO)             */}
-        {/* ====================================================== */}
-        <View style={styles.founderBlock}>
-          {/* Hero Gradient Card */}
-          <LinearGradient
-            colors={['#001F5C', '#003399', '#0052CC']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.heroCardGradient}
-          >
-            <View style={styles.heroRow}>
-              {/* Left: HD Portrait */}
-              <View style={styles.portraitContainer}>
-                <Image
-                  source={anishMauryaImg}
-                  style={styles.portraitImg}
-                  resizeMode="cover"
-                />
-              </View>
-
-              {/* Right: Info */}
-              <View style={styles.heroInfoCol}>
-                <View style={styles.aiBadgeRow}>
-                  <View style={styles.aiBadgeBox}>
-                    <Text style={styles.aiBadgeText}>AI</Text>
-                  </View>
-                </View>
-
-                <Text style={styles.founderNameText}>Anish Maurya</Text>
-
-                <View style={styles.founderPill}>
-                  <Text style={styles.crownEmoji}>👑</Text>
-                  <Text style={styles.founderPillText}>Co-Founder & COO</Text>
-                </View>
-
-                <View style={styles.roleRow}>
-                  <Text style={styles.roleIcon}>⚙️</Text>
-                  <Text style={[styles.roleText, { flexShrink: 1 }]}>Chief Operating Officer (COO)</Text>
-                </View>
-
-                <View style={styles.supernovaRow}>
-                  <Text style={styles.supernovaStar}>★</Text>
-                  <View style={{ flexShrink: 1 }}>
-                    <Text style={styles.supernovaTitle}>Aata Chakki</Text>
-                    <Text style={styles.supernovaSub}>Operations, Partnerships & Growth</Text>
-                  </View>
-                </View>
-              </View>
-            </View>
-          </LinearGradient>
-
-          {/* White Card: Bio & Details for Anish Maurya */}
-          <View style={styles.detailsCardWhite}>
-            <View style={styles.sectionTitleRow}>
-              <View style={styles.sectionIconBox}>
-                <Text style={styles.sectionIconText}>👤</Text>
-              </View>
-              <View>
-                <Text style={styles.sectionTitle}>
-                  {isHindi ? 'परिचय • Anish Maurya' : 'About Anish Maurya'}
-                </Text>
-                <View style={styles.blueBar} />
-              </View>
-            </View>
-
-            <Text style={styles.bioText}>
-              <Text style={styles.boldText}>Anish</Text> heads{' '}
-              <Text style={styles.highlightText}>business development</Text>, strategic
-              partnerships, and daily operations at{' '}
-              <Text style={styles.highlightText}>Aata Chakki</Text>. He focuses on building
-              key industry alliances, onboarding partners, streamlining operational workflows,
-              and ensuring smooth on-ground execution and user satisfaction as the platform grows.
-            </Text>
-
-            {/* 6 Grid items */}
-            <View style={styles.gridContainer}>
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>👤</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Name</Text>
-                  <Text style={styles.gridVal}>Anish Maurya</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>⭐</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Designation</Text>
-                  <Text style={styles.gridVal}>Co-Founder & COO</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>💼</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Role</Text>
-                  <Text style={styles.gridVal}>Operations Head</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>🤝</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Specialization</Text>
-                  <Text style={styles.gridVal}>Partnerships</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>🏢</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Platform</Text>
-                  <Text style={styles.gridVal}>Aata Chakki</Text>
-                </View>
-              </View>
-
-              <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>🚀</Text>
-                <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Focus</Text>
-                  <Text style={styles.gridVal}>Growth & Execution</Text>
-                </View>
-              </View>
-            </View>
-          </View>
-        </View>
+          </React.Fragment>
+        ))}
 
         {/* ====================================================== */}
         {/* SHARED VISION CARD                                     */}
