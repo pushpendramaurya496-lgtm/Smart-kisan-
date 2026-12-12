@@ -155,7 +155,7 @@ export const translations = {
     menuRateApp: 'ऐप को रेटिंग दें',
     menuRateAppSub: 'Play Store पर हमें 5-स्टार दें',
     menuAbout: 'ऐप के बारे में (About Founders)',
-    menuAboutSub: 'संस्थापक परिचय (Ashutosh, Anish & Pushpendra)',
+    menuAboutSub: 'संस्थापक परिचय (Pushpendra, Ashutosh & Anish)',
 
     // Badges & Buttons
     activeBadge: 'सक्रिय (Active)',
@@ -434,7 +434,7 @@ export const translations = {
     menuRateApp: 'Rate app',
     menuRateAppSub: 'Give us 5 stars on Play Store',
     menuAbout: 'About Founders',
-    menuAboutSub: 'Founders info (Ashutosh, Anish & Pushpendra)',
+    menuAboutSub: 'Founders info (Pushpendra, Ashutosh & Anish)',
 
     // Badges & Buttons
     activeBadge: 'Active',
