@@ -19,8 +19,8 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 // 1. High-Definition Portrait of Anish Maurya (Photo 1: Glasses, Blue Suit)
 const anishMauryaImg = require('../../assets/images/founder_anish_maurya_hd.png');
 
-// 2. High-Definition Portrait of Ashutosh Mishra (Photo 2: Stylish Hair, Grey Blazer)
-const ashutoshMishraImg = require('../../assets/images/founder_ashutosh_mishra_hd.png');
+// 2. High-Definition Portrait of Ashutosh Mishra (Updated Portrait Photo)
+const ashutoshMishraImg = require('../../assets/images/WhatsApp Image 2026-12-12 at 12.34.37 PM.jpeg');
 
 export const AboutFounderScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
