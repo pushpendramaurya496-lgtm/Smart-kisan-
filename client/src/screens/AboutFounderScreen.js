@@ -16,8 +16,8 @@ import { useChakki } from '../context/ChakkiContext';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-// 1. High-Definition Portrait of Anish Maurya (Photo 1: Glasses, Blue Suit)
-const anishMauryaImg = require('../../assets/images/founder_anish_maurya_hd.png');
+// 1. High-Definition Portrait of Anish Maurya (Updated Portrait Photo)
+const anishMauryaImg = require('../../assets/images/WhatsApp Image 2026-12-12 at 12.56.21 PM.jpeg');
 
 // 2. High-Definition Portrait of Ashutosh Mishra (Updated Portrait Photo)
 const ashutoshMishraImg = require('../../assets/images/WhatsApp Image 2026-12-12 at 12.34.37 PM.jpeg');
