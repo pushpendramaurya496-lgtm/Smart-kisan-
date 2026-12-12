@@ -84,7 +84,7 @@ export const AboutFounderScreen = ({ navigation }) => {
         ]}
       >
         {/* ====================================================== */}
-        {/* FOUNDER 1: ASHUTOSH MISHRA (STYLISH HAIR & GREY BLAZER) */}
+        {/* FOUNDER 1: ASHUTOSH MISHRA (CO-FOUNDER & CEO)          */}
         {/* ====================================================== */}
         <View style={styles.founderBlock}>
           {/* Hero Gradient Card */}
@@ -116,12 +116,20 @@ export const AboutFounderScreen = ({ navigation }) => {
 
                 <View style={styles.founderPill}>
                   <Text style={styles.crownEmoji}>👑</Text>
-                  <Text style={styles.founderPillText}>Founder</Text>
+                  <Text style={styles.founderPillText}>Co-Founder & CEO</Text>
                 </View>
 
                 <View style={styles.roleRow}>
                   <Text style={styles.roleIcon}>⚙️</Text>
-                  <Text style={styles.roleText}>Engineer | Data Analyst</Text>
+                  <Text style={[styles.roleText, { flexShrink: 1 }]}>Chief Executive Officer (CEO)</Text>
+                </View>
+
+                <View style={styles.supernovaRow}>
+                  <Text style={styles.supernovaStar}>★</Text>
+                  <View style={{ flexShrink: 1 }}>
+                    <Text style={styles.supernovaTitle}>Chakki Smart AI</Text>
+                    <Text style={styles.supernovaSub}>Vision, Strategy & Product Growth</Text>
+                  </View>
                 </View>
               </View>
             </View>
@@ -142,12 +150,13 @@ export const AboutFounderScreen = ({ navigation }) => {
             </View>
 
             <Text style={styles.bioText}>
-              <Text style={styles.boldText}>Ashutosh Mishra</Text> is an Engineer and{' '}
-              <Text style={styles.highlightText}>Data Analyst</Text>, passionate about
-              technology, innovation, and digital solutions. He is the Founder of this{' '}
-              <Text style={styles.highlightText}>Aata Chakki</Text> platform, dedicated to building
-              innovative solutions with the power of{' '}
-              <Text style={styles.highlightText}>Technology and AI</Text>.
+              <Text style={styles.boldText}>Ashutosh</Text> leads the overall{' '}
+              <Text style={styles.highlightText}>vision</Text>, strategic direction, and growth of{' '}
+              <Text style={styles.highlightText}>Chakki Smart AI</Text>. He is responsible for
+              driving business strategy, product development, key decision-making, and long-term
+              expansion. He oversees the company's overall direction, builds strategic
+              relationships, and ensures the platform's vision is translated into sustainable
+              business growth.
             </Text>
 
             {/* 6 Grid items */}
@@ -164,15 +173,15 @@ export const AboutFounderScreen = ({ navigation }) => {
                 <Text style={styles.gridIcon}>⭐</Text>
                 <View style={styles.gridCol}>
                   <Text style={styles.gridLabel}>Designation</Text>
-                  <Text style={styles.gridVal}>Founder</Text>
+                  <Text style={styles.gridVal}>Co-Founder & CEO</Text>
                 </View>
               </View>
 
               <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>🎓</Text>
+                <Text style={styles.gridIcon}>💼</Text>
                 <View style={styles.gridCol}>
-                  <Text style={styles.gridLabel}>Profession</Text>
-                  <Text style={styles.gridVal}>Engineer</Text>
+                  <Text style={styles.gridLabel}>Role</Text>
+                  <Text style={styles.gridVal}>Strategy & Vision</Text>
                 </View>
               </View>
 
@@ -180,7 +189,7 @@ export const AboutFounderScreen = ({ navigation }) => {
                 <Text style={styles.gridIcon}>📈</Text>
                 <View style={styles.gridCol}>
                   <Text style={styles.gridLabel}>Specialization</Text>
-                  <Text style={styles.gridVal}>Data Analytics</Text>
+                  <Text style={styles.gridVal}>Product & Growth</Text>
                 </View>
               </View>
 
@@ -193,10 +202,10 @@ export const AboutFounderScreen = ({ navigation }) => {
               </View>
 
               <View style={styles.gridCard}>
-                <Text style={styles.gridIcon}>🔲</Text>
+                <Text style={styles.gridIcon}>🚀</Text>
                 <View style={styles.gridCol}>
                   <Text style={styles.gridLabel}>Focus</Text>
-                  <Text style={styles.gridVal}>Technology & AI</Text>
+                  <Text style={styles.gridVal}>Long-Term Expansion</Text>
                 </View>
               </View>
             </View>
